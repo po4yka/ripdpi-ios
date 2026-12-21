@@ -64,7 +64,7 @@ struct ProfileEditor: View {
                 } footer: {
                     switch editor {
                     case .manual:
-                        Text("Use a SOCKS5 server with UDP support and no authentication. The DNS address must differ from the server address.")
+                        Text("Use SOCKS5 without authentication. The UDP relay must use the server’s IP address. DNS needs a different address.")
                     case .subscription:
                         Text("Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh.")
                     }

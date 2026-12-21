@@ -108,7 +108,7 @@
 "Tunnel statistics" = "Tunnel statistics";
 "Unavailable" = "Unavailable";
 "Unlock the device and try to open the library again." = "Unlock the device and try to open the library again.";
-"Use a SOCKS5 server with UDP support and no authentication. The DNS address must differ from the server address." = "Use a SOCKS5 server with UDP support and no authentication. The DNS address must differ from the server address.";
+"Use SOCKS5 without authentication. The UDP relay must use the server’s IP address. DNS needs a different address." = "Use SOCKS5 without authentication. The UDP relay must use the server’s IP address. DNS needs a different address.";
 "VPN connections require a physical iPhone." = "VPN connections require a physical iPhone.";
 "Version" = "Version";
 "Wi-Fi" = "Wi-Fi";
