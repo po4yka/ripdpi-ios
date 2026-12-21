@@ -1,0 +1,89 @@
+name: RIPDPI
+options:
+  developmentLanguage: en
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  RipdpiKit:
+    path: .build/RipdpiKit
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+targetTemplates:
+  Product:
+    platform: iOS
+    configFiles:
+      Debug: Version.xcconfig
+      Release: Version.xcconfig
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_ENTITLEMENTS: NetworkExtension.entitlements
+    dependencies:
+      - package: RipdpiKit
+targets:
+  RIPDPI:
+    templates: [Product]
+    type: application
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(RIPDPI_BUNDLE_ID)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Connect to your SOCKS5 server and check its availability.
+        INFOPLIST_KEY_CFBundleDisplayName: RIPDPI
+    dependencies:
+      - target: PacketTunnel
+  PacketTunnel:
+    templates: [Product]
+    type: app-extension
+    sources: [PacketTunnel]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(RIPDPI_BUNDLE_ID).PacketTunnel
+        APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: PacketTunnel/Info.plist
+      properties:
+        CFBundleDisplayName: RIPDPI
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
+  RIPDPITests:
+    platform: iOS
+    type: bundle.unit-test
+    sources: [Tests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.poyka.ripdpi.tests
+    dependencies:
+      - target: RIPDPI
+  RIPDPIUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.poyka.ripdpi.uitests
+    dependencies:
+      - target: RIPDPI
+schemes:
+  RIPDPI:
+    build:
+      targets:
+        RIPDPI: all
+    test:
+      targets:
+        - RIPDPITests
+        - RIPDPIUITests
