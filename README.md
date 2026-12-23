@@ -1,6 +1,6 @@
 # RIPDPI for iOS
 
-An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/eea60ccfa06fb71fe1e027f55c6053d46182d2a7/apple/RipdpiKit). It requires iOS 17 or later. The app and packet tunnel extension use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
+An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/d3e175088237044b67a6ba5f9fa84ebf8e0e6dae/apple/RipdpiKit). It requires iOS 17 or later. The app and packet tunnel extension use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
 
 ## Build and test
 
@@ -26,4 +26,4 @@ The app encrypts profiles and subscription links with a device-only Keychain key
 
 ## Upstream materials
 
-RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/eea60ccfa06fb71fe1e027f55c6053d46182d2a7/LICENSING.md).
+RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/d3e175088237044b67a6ba5f9fa84ebf8e0e6dae/LICENSING.md).
