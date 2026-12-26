@@ -1,0 +1,41 @@
+import SwiftUI
+
+struct PrivacyPolicyView: View {
+    var body: some View {
+        List {
+            Section("On this iPhone") {
+                Text("RIPDPI encrypts profiles and subscription URLs with a key that stays on this iPhone. The library is excluded from backups. iOS stores the installed VPN configuration separately.")
+                Text("Remove the VPN configuration in Settings. Delete profiles and subscriptions in Profiles.")
+            }
+            Section("Network requests") {
+                Text("SOCKS5 does not encrypt traffic. The server can see destinations and unencrypted data. The DNS resolver receives domain queries. Use only services and networks you trust.")
+                Text("When you import or refresh a subscription, the provider receives the request, including the URL and your network address. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy.")
+            }
+            Section("Diagnostics") {
+                Text("RIPDPI does not track you or send analytics to the developer. A report leaves the app only when you share it. It excludes addresses, profile names and subscription links.")
+            }
+        }
+        .navigationTitle("Privacy policy")
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("privacyPolicy")
+    }
+}
+
+struct LicenseView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(verbatim: "RIPDPI · © 2026 Nikita Pochaev")
+                if let url = Bundle.main.url(forResource: "RIPDPI", withExtension: "txt"),
+                   let license = try? String(contentsOf: url, encoding: .utf8) {
+                    Text(verbatim: license).font(.footnote).textSelection(.enabled)
+                } else {
+                    Link("RIPDPI", destination: URL(string: "https://github.com/po4yka/ripdpi-ios/blob/main/Licenses/RIPDPI.txt")!)
+                }
+            }
+            .padding()
+        }
+        .navigationTitle("Licenses")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

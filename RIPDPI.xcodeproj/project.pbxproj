@@ -11,6 +11,7 @@
 		074529B40F192A7DB2FB772E /* RipdpiKit.revision in Resources */ = {isa = PBXBuildFile; fileRef = 87C25FE3A350BA8F73B1BD18 /* RipdpiKit.revision */; };
 		0ECBDE792F4CCCE52EA49FB1 /* RipdpiConfiguration in Frameworks */ = {isa = PBXBuildFile; productRef = 296EFC54B21B7082A7156F15 /* RipdpiConfiguration */; };
 		1A1AA695481382CA3F147808 /* SOCKSProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B2C6CE51B9915D2D9FCA2DE /* SOCKSProbe.swift */; };
+		1BC2185F09926CC171653EC5 /* PrivacyPolicyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 637EEDB5F4E3DB8C5360E158 /* PrivacyPolicyView.swift */; };
 		204C12654CDFF104B2A442DD /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FFEE30EE9833C4BBEEDE07A7 /* PrivacyInfo.xcprivacy */; };
 		31F4D89F798A418DCC4944AA /* ProfilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AD0A9251F45E773C6D2A956 /* ProfilesView.swift */; };
 		5064C07FAABEA5A83C13A1D3 /* SubscriptionFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51799F3C92A1DC0EBE6A3836 /* SubscriptionFeed.swift */; };
@@ -93,6 +94,7 @@
 		5D482766B99C194232820D83 /* ProfileEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileEditor.swift; sourceTree = "<group>"; };
 		607DCD10644DECF65E3F1DA1 /* TunnelStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelStats.swift; sourceTree = "<group>"; };
 		61C46A17237507B5FF980F59 /* RIPDPIApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RIPDPIApp.swift; sourceTree = "<group>"; };
+		637EEDB5F4E3DB8C5360E158 /* PrivacyPolicyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyPolicyView.swift; sourceTree = "<group>"; };
 		66F5081AF9547409A3648B37 /* RipdpiKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = RipdpiKit; path = .build/RipdpiKit; sourceTree = SOURCE_ROOT; };
 		6AD0A9251F45E773C6D2A956 /* ProfilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilesView.swift; sourceTree = "<group>"; };
 		7B88800401160A541BDA9110 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
@@ -212,6 +214,7 @@
 				32F8540349BC95965F0A79BA /* Assets.xcassets */,
 				4BA026315F52EC1668560D27 /* HomeView.swift */,
 				FFEE30EE9833C4BBEEDE07A7 /* PrivacyInfo.xcprivacy */,
+				637EEDB5F4E3DB8C5360E158 /* PrivacyPolicyView.swift */,
 				5D482766B99C194232820D83 /* ProfileEditor.swift */,
 				6AD0A9251F45E773C6D2A956 /* ProfilesView.swift */,
 				61C46A17237507B5FF980F59 /* RIPDPIApp.swift */,
@@ -428,6 +431,7 @@
 				61C66E9D7B40FF10B1E9E2CB /* HomeView.swift in Sources */,
 				BC10E92E4066205F30B229D3 /* Library.swift in Sources */,
 				5CD479D2C13289E1FDA47427 /* LibraryStore.swift in Sources */,
+				1BC2185F09926CC171653EC5 /* PrivacyPolicyView.swift in Sources */,
 				7223B5F6DE6688DC916982E0 /* ProfileEditor.swift in Sources */,
 				31F4D89F798A418DCC4944AA /* ProfilesView.swift in Sources */,
 				6EEB141F8E72FE57C2C0D03A /* RIPDPIApp.swift in Sources */,

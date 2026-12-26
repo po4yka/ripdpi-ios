@@ -2,6 +2,33 @@ import XCTest
 
 final class ProfileJourneyTests: XCTestCase {
     @MainActor
+    func testRussianPrivacyAndLicenseScreens() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launch()
+        let settings = app.tabBars.buttons["Настройки"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 15))
+        settings.tap()
+        let privacy = app.buttons["privacyLink"]
+        XCTAssertTrue(privacy.waitForExistence(timeout: 5))
+        if !privacy.isHittable { app.swipeUp() }
+        privacy.tap()
+        XCTAssertTrue(app.navigationBars["Политика конфиденциальности"].waitForExistence(timeout: 5))
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        app.navigationBars.buttons.firstMatch.tap()
+        let license = app.buttons["licenseLink"]
+        XCTAssertTrue(license.waitForExistence(timeout: 5))
+        if !license.isHittable { app.swipeUp() }
+        license.tap()
+        XCTAssertTrue(app.navigationBars["Лицензии"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "GNU AFFERO")).firstMatch
+            .waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testCreateRestoreAndRemoveProfile() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

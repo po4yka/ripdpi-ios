@@ -38,6 +38,10 @@ struct SettingsView: View {
             }
             VPNSettingsSection()
             Section {
+                NavigationLink("Privacy policy") { PrivacyPolicyView() }
+                    .accessibilityIdentifier("privacyLink")
+                NavigationLink("Licenses") { LicenseView() }
+                    .accessibilityIdentifier("licenseLink")
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
                 Link("Source code", destination: URL(string: "https://github.com/po4yka/ripdpi-ios")!)
             } footer: {
