@@ -120,7 +120,9 @@ private struct RootView: View {
             NavigationStack {
                 DiagnosticsView(profile: tunnel.active
                     ? tunnel.activeProfile(in: library.profiles) : library.selected,
-                    stats: tunnel.stats, connected: tunnel.status == .connected)
+                    stats: tunnel.stats, connected: tunnel.status == .connected,
+                    sessionID: tunnel.sessionID, statsUnavailable: tunnel.statsUnavailable,
+                    configurationKnown: tunnel.configurationKnown)
             }
             .tabItem { Label("Diagnostics", systemImage: "waveform.path.ecg") }.tag(Page.diagnostics)
             NavigationStack { SettingsView() }

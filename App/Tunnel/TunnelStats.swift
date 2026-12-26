@@ -8,6 +8,10 @@ struct TunnelStats: Decodable {
     let sentPackets: UInt64
     let reconnects: UInt64
     let physicalFootprint: UInt64?
+    // Older installed providers omit these counters.
+    var stalePackets: UInt64?
+    var stopFailures: UInt64?
+    var queueDrops: UInt64?
 
     static func read(_ session: NETunnelProviderSession) async throws -> Self {
         let (stream, reply) = AsyncStream<Data>.makeStream()

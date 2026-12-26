@@ -10,6 +10,7 @@
 		06072FB1C44380288675CC85 /* TunnelConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50BB9EDA5C5D7767EB2C374F /* TunnelConfiguration.swift */; };
 		074529B40F192A7DB2FB772E /* RipdpiKit.revision in Resources */ = {isa = PBXBuildFile; fileRef = 87C25FE3A350BA8F73B1BD18 /* RipdpiKit.revision */; };
 		0ECBDE792F4CCCE52EA49FB1 /* RipdpiConfiguration in Frameworks */ = {isa = PBXBuildFile; productRef = 296EFC54B21B7082A7156F15 /* RipdpiConfiguration */; };
+		1A1AA695481382CA3F147808 /* SOCKSProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B2C6CE51B9915D2D9FCA2DE /* SOCKSProbe.swift */; };
 		204C12654CDFF104B2A442DD /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FFEE30EE9833C4BBEEDE07A7 /* PrivacyInfo.xcprivacy */; };
 		31F4D89F798A418DCC4944AA /* ProfilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AD0A9251F45E773C6D2A956 /* ProfilesView.swift */; };
 		5064C07FAABEA5A83C13A1D3 /* SubscriptionFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51799F3C92A1DC0EBE6A3836 /* SubscriptionFeed.swift */; };
@@ -96,6 +97,7 @@
 		6AD0A9251F45E773C6D2A956 /* ProfilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilesView.swift; sourceTree = "<group>"; };
 		7B88800401160A541BDA9110 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		87C25FE3A350BA8F73B1BD18 /* RipdpiKit.revision */ = {isa = PBXFileReference; path = RipdpiKit.revision; sourceTree = "<group>"; };
+		8B2C6CE51B9915D2D9FCA2DE /* SOCKSProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SOCKSProbe.swift; sourceTree = "<group>"; };
 		8F496B0D38E34B1387FE358A /* TunnelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelController.swift; sourceTree = "<group>"; };
 		92B034B5B4F5355296AC5C45 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
 		9484BB3F46D9C154ED857D6F /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -228,6 +230,7 @@
 			children = (
 				96A2CBFEB44432C60246815E /* DiagnosticsView.swift */,
 				C460C9E13FDABA4B98DFD29E /* ServerCheck.swift */,
+				8B2C6CE51B9915D2D9FCA2DE /* SOCKSProbe.swift */,
 			);
 			path = Diagnostics;
 			sourceTree = "<group>";
@@ -428,6 +431,7 @@
 				7223B5F6DE6688DC916982E0 /* ProfileEditor.swift in Sources */,
 				31F4D89F798A418DCC4944AA /* ProfilesView.swift in Sources */,
 				6EEB141F8E72FE57C2C0D03A /* RIPDPIApp.swift in Sources */,
+				1A1AA695481382CA3F147808 /* SOCKSProbe.swift in Sources */,
 				57185DD8E8936D57E8129FCC /* ServerCheck.swift in Sources */,
 				BF4009456BD53652AE9A4FC1 /* SettingsView.swift in Sources */,
 				5064C07FAABEA5A83C13A1D3 /* SubscriptionFeed.swift in Sources */,

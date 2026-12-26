@@ -32,7 +32,37 @@ extension ServerCheck.Outcome {
         case .invalidReply: "Invalid reply"
         case .unavailable: "Server unavailable"
         case .timeout: "Timed out"
+        case .denied: "Request denied"
+        case .relayMismatch: "Unexpected relay address"
+        case .dnsFailure: "No usable DNS answer"
         }
+    }
+}
+
+struct DiagnosticCheckState {
+    struct Request: Equatable {
+        let id = UUID()
+        let includeDNS: Bool
+    }
+
+    private(set) var request: Request?
+    private(set) var result: ServerCheck?
+    private(set) var checkedAt: Date?
+
+    mutating func start(includeDNS: Bool) {
+        reset()
+        request = Request(includeDNS: includeDNS)
+    }
+
+    mutating func finish(_ check: ServerCheck?, for expected: Request) {
+        guard request == expected else { return }
+        request = nil
+        result = check
+        checkedAt = check == nil ? nil : Date()
+    }
+
+    mutating func reset() {
+        self = Self()
     }
 }
 
@@ -40,72 +70,52 @@ struct DiagnosticsView: View {
     let profile: Profile?
     let stats: TunnelStats?
     let connected: Bool
+    let sessionID: UUID
+    let statsUnavailable: Bool
+    let configurationKnown: Bool
 
+    @Environment(\.scenePhase) private var phase
     @State private var link = NetworkLink.checking
-    @State private var request: UUID?
-    @State private var result: ServerCheck?
+    @State private var check = DiagnosticCheckState()
 
     var body: some View {
         List {
             Section {
                 LabeledContent("Network") { Text(link.title) }
-                LabeledContent("Tunnel") {
-                    if connected { Text("Connected") } else { Text("Not connected") }
-                }
-            }
-            Section {
-                if let profile {
-                    LabeledContent("Profile", value: profile.name)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("diagnosticProfile")
-                        .accessibilityLabel("Profile")
-                        .accessibilityValue(profile.name)
-                        .privacySensitive()
-                    if let result {
-                        LabeledContent("SOCKS5") { Text(result.outcome.title) }
-                        if let ms = result.milliseconds {
-                            LabeledContent("Handshake time") { Text("\(ms) ms").monospacedDigit() }
-                        }
-                    }
-                    if request != nil {
-                        Button { request = nil } label: {
-                            HStack {
-                                ProgressView()
-                                Text("Cancel check")
-                            }
-                        }
-                    } else {
-                        Button {
-                            result = nil
-                            request = UUID()
-                        } label: {
-                            Label("Check server", systemImage: "waveform.path.ecg")
-                        }
-                    }
-                } else {
-                    Text("Select a profile to check its server.").foregroundStyle(.secondary)
+                LabeledContent("System VPN") {
+                    if !configurationKnown { Text("Unavailable") }
+                    else if connected { Text("Connected") }
+                    else { Text("Not connected") }
                 }
             } footer: {
-                if profile != nil {
-                    Text("The check contacts the selected SOCKS5 server. It does not send credentials.")
-                }
+                Text("VPN status does not confirm that the server can forward traffic.")
             }
 
-            if connected, let stats {
-                Section("Tunnel statistics") {
-                    LabeledContent("Received", value: Int64(clamping: stats.receivedBytes).formatted(.byteCount(style: .file)))
-                    LabeledContent("Sent", value: Int64(clamping: stats.sentBytes).formatted(.byteCount(style: .file)))
-                    LabeledContent("Packets received", value: stats.receivedPackets.formatted())
-                    LabeledContent("Packets sent", value: stats.sentPackets.formatted())
-                    LabeledContent("Path reconnects", value: stats.reconnects.formatted())
-                    if let bytes = stats.physicalFootprint {
-                        LabeledContent("Extension memory", value: Int64(clamping: bytes).formatted(.byteCount(style: .memory)))
+            if let profile {
+                serverSection(profile)
+            } else {
+                Text("Select a profile to check its server.").foregroundStyle(.secondary)
+            }
+
+            if configurationKnown && connected {
+                Section {
+                    if statsUnavailable {
+                        Text("Tunnel statistics unavailable. Retrying…").foregroundStyle(.secondary)
+                    } else if let stats {
+                        counters(stats)
+                    } else {
+                        ProgressView("Reading tunnel statistics…")
                     }
+                } header: {
+                    Text("Tunnel statistics")
+                } footer: {
+                    Text("Counters measure transfers between iOS and the local engine.")
                 }
             }
 
             Section {
-                ShareLink(item: Self.report(link: link, connected: connected, check: result, stats: stats)) {
+                ShareLink(item: Self.report(link: link, connected: configurationKnown ? connected : nil,
+                                            check: check.result, stats: statsUnavailable ? nil : stats)) {
                     Label("Share report", systemImage: "square.and.arrow.up")
                 }
             } footer: {
@@ -113,45 +123,124 @@ struct DiagnosticsView: View {
             }
         }
         .navigationTitle("Diagnostics")
-        .task {
+        .task(id: phase) {
+            guard phase == .active else { return }
             let monitor = NWPathMonitor()
             defer { monitor.cancel() }
             for await path in monitor {
+                guard !Task.isCancelled else { break }
+                // A new Wi-Fi network can have the same interface type as the last one.
+                if link != .checking { check.reset() }
                 link = NetworkLink(path)
             }
         }
-        .task(id: request) {
-            guard let id = request, let profile else { return }
-            let check = await ServerCheck.run(server: profile.server, port: profile.port)
-            guard request == id, !Task.isCancelled else { return }
-            result = check
-            request = nil
+        .task(id: check.request) {
+            guard let request = check.request, let profile else { return }
+            let result = await ServerCheck.run(server: profile.server, port: profile.port,
+                                               dns: request.includeDNS ? profile.dns : nil)
+            guard !Task.isCancelled else { return }
+            check.finish(result, for: request)
         }
-        .onChange(of: profile) { reset() }
-        .onChange(of: link) { previous, _ in
-            if previous != .checking { reset() }
+        .onChange(of: profile) { check.reset() }
+        .onChange(of: configurationKnown) { check.reset() }
+        .onChange(of: sessionID) { check.reset() }
+        .onChange(of: connected) { check.reset() }
+        .onChange(of: stats?.reconnects) { old, new in
+            if old != nil && new != nil { check.reset() }
         }
-        .onChange(of: connected) { reset() }
-        .onDisappear { request = nil }
+        .onChange(of: phase) { clearPath() }
+        .onDisappear { clearPath() }
     }
 
-    private func reset() {
-        request = nil
-        result = nil
+    private func clearPath() {
+        check.reset()
+        link = .checking
     }
 
-    static func report(link: NetworkLink, connected: Bool, check: ServerCheck?, stats: TunnelStats?) -> String {
-        var lines = ["RIPDPI", "network=\(link.rawValue)", "connected=\(connected)"]
+    private func serverSection(_ profile: Profile) -> some View {
+        Section {
+            LabeledContent("Profile", value: profile.name)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("diagnosticProfile")
+                .accessibilityLabel("Profile")
+                .accessibilityValue(profile.name)
+                .privacySensitive()
+            if let result = check.result, let checkedAt = check.checkedAt {
+                LabeledContent("Last check") { Text(checkedAt, style: .time) }
+                LabeledContent("SOCKS5 greeting") { Text(result.outcome.title) }
+                if let ms = result.milliseconds {
+                    LabeledContent("Handshake time") { Text("\(ms) ms").monospacedDigit() }
+                }
+                if let connect = result.connect {
+                    LabeledContent("TCP to DNS") { Text(connect.title) }
+                }
+                if let associate = result.associate {
+                    LabeledContent("UDP association") { Text(associate.title) }
+                    LabeledContent("DNS over UDP") {
+                        if let outcome = result.dns { Text(outcome.title) } else { Text("Not checked") }
+                    }
+                }
+            }
+            if check.request != nil {
+                Button { check.reset() } label: {
+                    HStack {
+                        ProgressView()
+                        Text("Cancel check")
+                    }
+                }
+            } else {
+                Button { check.start(includeDNS: false) } label: {
+                    Label("Check server", systemImage: "waveform.path.ecg")
+                }
+                LabeledContent("DNS", value: profile.dns).privacySensitive()
+                Button { check.start(includeDNS: true) } label: {
+                    Label("Check DNS through SOCKS5", systemImage: "network")
+                }
+            }
+        } footer: {
+            Text("The server check sends only a SOCKS5 greeting. The DNS check also asks the proxy to connect to your resolver on TCP port 53 and sends a root SOA query through its UDP relay. Neither check tests the system VPN route.")
+        }
+    }
+
+    @ViewBuilder private func counters(_ stats: TunnelStats) -> some View {
+        LabeledContent("Received", value: Int64(clamping: stats.receivedBytes).formatted(.byteCount(style: .file)))
+        LabeledContent("Sent", value: Int64(clamping: stats.sentBytes).formatted(.byteCount(style: .file)))
+        LabeledContent("Packets received", value: stats.receivedPackets.formatted())
+        LabeledContent("Packets sent", value: stats.sentPackets.formatted())
+        LabeledContent("Path reconnects", value: stats.reconnects.formatted())
+        if let drops = stats.queueDrops {
+            LabeledContent("Queue drops since restart", value: drops.formatted())
+        }
+        if let stale = stats.stalePackets {
+            LabeledContent("Packets from old sessions", value: stale.formatted())
+        }
+        if let failures = stats.stopFailures {
+            LabeledContent("Engine stop failures", value: failures.formatted())
+        }
+        if let bytes = stats.physicalFootprint {
+            LabeledContent("Extension memory", value: Int64(clamping: bytes).formatted(.byteCount(style: .memory)))
+        }
+    }
+
+    static func report(link: NetworkLink, connected: Bool?, check: ServerCheck?, stats: TunnelStats?) -> String {
+        let systemStatus = connected.map(String.init) ?? "unknown"
+        var lines = ["RIPDPI", "network=\(link.rawValue)", "connected=\(systemStatus)"]
         if let check {
             lines.append("socks5=\(check.outcome.rawValue)")
             if let ms = check.milliseconds { lines.append("handshake_ms=\(ms)") }
+            if let tcp = check.connect { lines.append("socks5_tcp_dns=\(tcp.rawValue)") }
+            if let udp = check.associate { lines.append("socks5_udp=\(udp.rawValue)") }
+            if let dns = check.dns { lines.append("socks5_dns=\(dns.rawValue)") }
         }
-        if connected, let stats {
+        if connected == true, let stats {
             lines += [
                 "received_bytes=\(stats.receivedBytes)", "sent_bytes=\(stats.sentBytes)",
                 "received_packets=\(stats.receivedPackets)", "sent_packets=\(stats.sentPackets)",
                 "reconnects=\(stats.reconnects)"
             ]
+            if let drops = stats.queueDrops { lines.append("queue_drops=\(drops)") }
+            if let stale = stats.stalePackets { lines.append("stale_packets=\(stale)") }
+            if let failures = stats.stopFailures { lines.append("stop_failures=\(failures)") }
             if let bytes = stats.physicalFootprint { lines.append("extension_bytes=\(bytes)") }
         }
         return lines.joined(separator: "\n")
