@@ -2,7 +2,7 @@ import Foundation
 import Network
 import NetworkExtension
 import Observation
-import RipdpiKit
+import RipdpiConfiguration
 
 enum LibraryError: LocalizedError, Equatable {
     case name, profile, url, duplicate, download, format, capacity, storage, changed, managed

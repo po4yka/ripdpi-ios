@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ ! -d .build/RipdpiKit/build/CRipdpi.xcframework ]]; then
+if [[ ! -d .build/RipdpiKit/build/CRipdpi.xcframework ]] ||
+    ! cmp -s RipdpiKit.revision .build/RipdpiKit/.revision; then
     echo "Run scripts/bootstrap.sh to build RipdpiKit." >&2
     exit 1
 fi
@@ -26,6 +27,18 @@ app=.build/device/Build/Products/Release-iphoneos/RIPDPI.app
 extension="$app/PlugIns/PacketTunnel.appex"
 test -x "$app/RIPDPI"
 test -x "$extension/PacketTunnel"
+cmp Licenses/RIPDPI.txt "$app/RIPDPI.txt"
+cmp RipdpiKit.revision "$app/RipdpiKit.revision"
+cmp RipdpiKit.revision "$extension/RipdpiKit.revision"
+xcrun nm -gU "$app/RIPDPI" > .build/host-symbols
+xcrun nm -gU "$extension/PacketTunnel" > .build/provider-symbols
+for symbol in ripdpi_start ripdpi_stop ripdpi_read ripdpi_write ripdpi_queue_drops; do
+    if grep -Eq " T _${symbol}$" .build/host-symbols; then
+        echo "The host links the packet engine: $symbol" >&2
+        exit 1
+    fi
+    grep -Eq " T _${symbol}$" .build/provider-symbols
+done
 plutil -lint "$app/PrivacyInfo.xcprivacy" "$extension/PrivacyInfo.xcprivacy"
 for field in CFBundleVersion CFBundleShortVersionString; do
     test "$(plutil -extract "$field" raw "$app/Info.plist")" = "$(plutil -extract "$field" raw "$extension/Info.plist")"

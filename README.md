@@ -1,6 +1,6 @@
 # RIPDPI for iOS
 
-An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/d3e175088237044b67a6ba5f9fa84ebf8e0e6dae/apple/RipdpiKit). It requires iOS 17 or later. The app and packet tunnel extension use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
+An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/f4fc53157d3436299b2f1423ea8d4b4a1100b085/apple/RipdpiKit). It requires iOS 17 or later. The app and packet tunnel extension use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
 
 ## Build and test
 
@@ -12,7 +12,9 @@ scripts/bootstrap.sh
 scripts/verify.sh
 ```
 
-On a machine with a shared build gate, prefix each script with `build-gate --`. Bootstrap checks out the pinned engine and its network dependency under `.build`. It builds a release XCFramework and extracts the Swift package. Run it again when the revision changes. Verification builds the unsigned device app and runs the tests with a separate simulator bundle ID. Set `RIPDPI_IOS_SIMULATOR` to the UUID of an available iPhone simulator to select one.
+On a machine with a shared build gate, prefix each script with `build-gate --`. Bootstrap checks out the pinned engine and its network dependency under `.build`. It builds a release XCFramework and extracts the Swift package. Run it again when the revision changes. Verification checks the revision, builds the unsigned device app and runs the tests with a separate simulator bundle ID. Set `RIPDPI_IOS_SIMULATOR` to the UUID of an available iPhone simulator to select one.
+
+The host uses `RipdpiConfiguration` to validate profiles. Only the packet tunnel extension links the Rust engine. CI checks the Apple dependency graph for security advisories and tests the release archive with a local SOCKS5 server. To run the archive tests after bootstrap, use `bash .build/RIPDPI/scripts/native/ios-test.sh`.
 
 Open `RIPDPI.xcodeproj`. The checked-in project builds without XcodeGen. To change targets or source membership, edit `project.yml` and regenerate with XcodeGen 2.49.1. For device builds set a unique `RIPDPI_BUNDLE_ID` and a signing team for both targets. Both provisioning profiles need the packet tunnel capability. The simulator supports the profile library, settings and diagnostics. It cannot verify a system VPN connection.
 
@@ -26,4 +28,4 @@ The app encrypts profiles and subscription links with a device-only Keychain key
 
 ## Upstream materials
 
-RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/d3e175088237044b67a6ba5f9fa84ebf8e0e6dae/LICENSING.md).
+RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/f4fc53157d3436299b2f1423ea8d4b4a1100b085/LICENSING.md).

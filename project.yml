@@ -15,6 +15,9 @@ settings:
 targetTemplates:
   Product:
     platform: iOS
+    sources:
+      - path: RipdpiKit.revision
+        buildPhase: resources
     configFiles:
       Debug: Version.xcconfig
       Release: Version.xcconfig
@@ -22,13 +25,11 @@ targetTemplates:
       base:
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_ENTITLEMENTS: NetworkExtension.entitlements
-    dependencies:
-      - package: RipdpiKit
 targets:
   RIPDPI:
     templates: [Product]
     type: application
-    sources: [App]
+    sources: [App, Licenses]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(RIPDPI_BUNDLE_ID)
@@ -41,10 +42,14 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: RIPDPI
     dependencies:
       - target: PacketTunnel
+      - package: RipdpiKit
+        product: RipdpiConfiguration
   PacketTunnel:
     templates: [Product]
     type: app-extension
     sources: [PacketTunnel]
+    dependencies:
+      - package: RipdpiKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(RIPDPI_BUNDLE_ID).PacketTunnel

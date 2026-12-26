@@ -17,12 +17,17 @@ fi
 git -C "$source_dir" checkout --detach "$revision"
 git -C "$source_dir" submodule update --init --depth=1 native/rust/network
 cd "$source_dir"
+if [[ -n $(git status --porcelain --untracked-files=normal -- apple/RipdpiKit native/rust scripts/native/ios-package.sh) ]]; then
+    echo "The local engine sources differ from the pinned revision." >&2
+    exit 1
+fi
 bash scripts/native/ios-package.sh
 cd build/ios
 shasum -a 256 -c RipdpiKit.zip.sha256
 stage=$(mktemp -d "$root/.build/kit.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 unzip -q RipdpiKit.zip -d "$stage"
+printf '%s\n' "$revision" > "$stage/RipdpiKit/.revision"
 if [[ -d "$root/.build/RipdpiKit" ]]; then
     mv "$root/.build/RipdpiKit" "$stage/previous"
 fi

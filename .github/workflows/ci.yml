@@ -26,6 +26,17 @@ jobs:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
       - name: Build pinned RipdpiKit
         run: scripts/bootstrap.sh
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
+        with:
+          tool: cargo-deny@0.22.2
+      - name: Check the pinned Apple dependency graph
+        working-directory: .build/RIPDPI/native/rust
+        run: |
+          cargo deny --locked --target aarch64-apple-ios --target aarch64-apple-ios-sim \
+            --manifest-path crates/apple/ripdpi-ios/Cargo.toml --config deny.toml check advisories
+      - name: Test the pinned engine with a local SOCKS5 server
+        working-directory: .build/RIPDPI
+        run: bash scripts/native/ios-test.sh
       - name: Verify device build and run simulator tests
         run: scripts/verify.sh
       - name: Upload Xcode test results

@@ -1,6 +1,6 @@
 import Foundation
 import NetworkExtension
-import RipdpiKit
+import RipdpiConfiguration
 
 struct InstalledTunnel: Equatable {
     let id: UUID

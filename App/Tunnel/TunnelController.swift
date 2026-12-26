@@ -1,7 +1,7 @@
 import Foundation
 import NetworkExtension
 import Observation
-import RipdpiKit
+import RipdpiConfiguration
 
 @MainActor @Observable
 final class TunnelController {
