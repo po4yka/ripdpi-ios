@@ -30,9 +30,13 @@
 "Could not remove the VPN configuration." = "Не удалось удалить конфигурацию VPN.";
 "Could not start the VPN. Check the system configuration and try again." = "Не удалось запустить VPN. Проверьте системную конфигурацию и повторите попытку.";
 "Counters measure transfers between iOS and the local engine." = "Счётчики показывают объём данных между iOS и локальным движком.";
+"Current tunnel failures" = "Сбои текущего туннеля";
 "DNS" = "DNS";
 "DNS IPv4 address" = "IPv4-адрес DNS";
+"DNS failures" = "Сбои DNS";
 "DNS over UDP" = "DNS через UDP";
+"DNS query refused (REFUSED)" = "DNS-сервер отклонил запрос (REFUSED)";
+"DNS server failure (SERVFAIL)" = "Ошибка DNS-сервера (SERVFAIL)";
 "Dark" = "Тёмное";
 "Default DNS" = "DNS по умолчанию";
 "Delete" = "Удалить";
@@ -46,6 +50,7 @@
 "Disconnect on sleep" = "Отключать в режиме сна";
 "Disconnected" = "Отключено";
 "Disconnecting" = "Отключение…";
+"Each count includes all failures of that type since the last tunnel restart. Only the latest reason is shown. A missing DNS reply does not identify the cause." = "Счётчики учитывают все сбои UDP и DNS с последнего перезапуска туннеля. Для каждого показана последняя причина. Отсутствие ответа DNS само по себе не указывает на причину сбоя.";
 "Edit profile" = "Изменить профиль";
 "Engine stop failures" = "Ошибки остановки движка";
 "Enter a name of up to 80 characters." = "Введите название длиной до 80 символов.";
@@ -68,6 +73,7 @@
 "Name or server" = "Название или сервер";
 "Network" = "Сеть";
 "Network requests" = "Сетевые запросы";
+"No matching DNS reply within 5 seconds" = "За 5 секунд не получен подходящий ответ DNS";
 "No profile selected" = "Профиль не выбран";
 "No profiles" = "Нет профилей";
 "No usable DNS answer" = "Нет пригодного ответа DNS";
@@ -148,6 +154,11 @@
 "Tunnel statistics" = "Статистика туннеля";
 "Tunnel statistics unavailable. Retrying…" = "Статистика туннеля недоступна. Повторяем запрос…";
 "UDP association" = "Согласование UDP";
+"UDP association denied" = "Сервер отклонил запрос UDP ASSOCIATE";
+"UDP control connection lost" = "Потеряно управляющее соединение UDP";
+"UDP failures" = "Сбои UDP";
+"UDP setup failed" = "Не удалось настроить UDP";
+"UDP setup timed out" = "Истекло время установки связи по UDP";
 "Unavailable" = "Недоступно";
 "Unexpected relay address" = "Неверный адрес ретранслятора";
 "Unlock the device and try to open the library again." = "Разблокируйте устройство и повторите попытку.";

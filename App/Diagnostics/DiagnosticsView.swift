@@ -39,6 +39,21 @@ extension ServerCheck.Outcome {
     }
 }
 
+extension WorkerFailure.Reason {
+    var title: LocalizedStringKey {
+        switch self {
+        case .denied: "UDP association denied"
+        case .relayMismatch: "Unexpected relay address"
+        case .setupTimeout: "UDP setup timed out"
+        case .setupFailed: "UDP setup failed"
+        case .controlClosed: "UDP control connection lost"
+        case .noDNSReply: "No matching DNS reply within 5 seconds"
+        case .serverFailure: "DNS server failure (SERVFAIL)"
+        case .refused: "DNS query refused (REFUSED)"
+        }
+    }
+}
+
 struct DiagnosticCheckState {
     struct Request: Equatable {
         let id = UUID()
@@ -113,6 +128,18 @@ struct DiagnosticsView: View {
                 }
             }
 
+            if configurationKnown, connected, !statsUnavailable, let stats,
+               stats.lastUDPFailure != nil || stats.lastDNSFailure != nil {
+                Section {
+                    if let udp = stats.lastUDPFailure { failure(udp, label: "UDP failures") }
+                    if let dns = stats.lastDNSFailure { failure(dns, label: "DNS failures") }
+                } header: {
+                    Text("Current tunnel failures")
+                } footer: {
+                    Text("Each count includes all failures of that type since the last tunnel restart. Only the latest reason is shown. A missing DNS reply does not identify the cause.")
+                }
+            }
+
             Section {
                 ShareLink(item: Self.report(link: link, connected: configurationKnown ? connected : nil,
                                             check: check.result, stats: statsUnavailable ? nil : stats)) {
@@ -150,6 +177,16 @@ struct DiagnosticsView: View {
         }
         .onChange(of: phase) { clearPath() }
         .onDisappear { clearPath() }
+    }
+
+    private func failure(_ event: WorkerFailure.Event, label: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            LabeledContent(label, value: event.count.formatted())
+            Text(event.reason.title)
+            Text(event.time, format: .dateTime.day().month().hour().minute().second())
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func clearPath() {
@@ -241,6 +278,12 @@ struct DiagnosticsView: View {
             if let drops = stats.queueDrops { lines.append("queue_drops=\(drops)") }
             if let stale = stats.stalePackets { lines.append("stale_packets=\(stale)") }
             if let failures = stats.stopFailures { lines.append("stop_failures=\(failures)") }
+            if let udp = stats.lastUDPFailure {
+                lines += ["tunnel_udp=\(udp.reason)", "tunnel_udp_failures=\(udp.count)"]
+            }
+            if let dns = stats.lastDNSFailure {
+                lines += ["tunnel_dns=\(dns.reason)", "tunnel_dns_failures=\(dns.count)"]
+            }
             if let bytes = stats.physicalFootprint { lines.append("extension_bytes=\(bytes)") }
         }
         return lines.joined(separator: "\n")

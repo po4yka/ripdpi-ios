@@ -56,6 +56,45 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(offline, "RIPDPI\nnetwork=offline\nconnected=false")
     }
 
+    @MainActor
+    func testWorkerEventsAreIndependentOfManualChecksAndRedacted() throws {
+        let sample = """
+        {"receivedBytes":10,"sentBytes":15,"receivedPackets":1,"sentPackets":2,"reconnects":3,
+         "workerID":99887766,"udpFailure":{"code":2,"atMillis":1700000000000,"count":4},
+         "dnsFailure":{"code":7,"atMillis":1700000000123,"count":1,"message":"secret.example"}}
+        """
+        let stats = try JSONDecoder().decode(TunnelStats.self, from: Data(sample.utf8))
+        XCTAssertEqual(stats.lastUDPFailure?.time, Date(timeIntervalSince1970: 1_700_000_000))
+        XCTAssertEqual(stats.lastDNSFailure?.reason, .serverFailure)
+        var check = ServerCheck(.accepted)
+        check.associate = .accepted
+        let report = DiagnosticsView.report(link: .wifi, connected: true, check: check, stats: stats)
+        XCTAssertTrue(report.contains("socks5_udp=accepted"))
+        XCTAssertTrue(report.hasSuffix("tunnel_udp=relayMismatch\ntunnel_udp_failures=4\ntunnel_dns=serverFailure\ntunnel_dns_failures=1"))
+        for secret in ["99887766", "1700000000", "secret.example"] { XCTAssertFalse(report.contains(secret)) }
+        for status: Bool? in [nil, false] {
+            XCTAssertFalse(DiagnosticsView.report(link: .wifi, connected: status, check: nil, stats: stats).contains("tunnel_"))
+        }
+    }
+
+    func testIncompleteOrUnknownWorkerEventsCannotBecomeFailures() throws {
+        for fields in [
+            #""workerID":0,"udpFailure":{"code":1,"atMillis":1,"count":1}"#,
+            #""udpFailure":{"code":1,"atMillis":1,"count":1}"#,
+            #""workerID":1,"udpFailure":{"code":6,"atMillis":1,"count":2},"dnsFailure":{"code":2,"atMillis":1,"count":4}"#,
+            #""workerID":1,"udpFailure":{"code":100,"atMillis":1,"count":2},"dnsFailure":{"code":7,"count":1}"#,
+            #""workerID":1,"udpFailure":{"code":1,"atMillis":1,"count":0},"dnsFailure":{"code":8,"atMillis":0,"count":1}"#
+        ] {
+            let sample = """
+            {"receivedBytes":10,"sentBytes":15,"receivedPackets":1,"sentPackets":2,"reconnects":0,\(fields)}
+            """
+            let stats = try JSONDecoder().decode(TunnelStats.self, from: Data(sample.utf8))
+            XCTAssertNil(stats.lastUDPFailure)
+            XCTAssertNil(stats.lastDNSFailure)
+            XCTAssertEqual(stats.receivedBytes, 10)
+        }
+    }
+
     func testPathChangeDiscardsTheOldResultAndLateCompletion() throws {
         var state = DiagnosticCheckState()
         state.start(includeDNS: true)

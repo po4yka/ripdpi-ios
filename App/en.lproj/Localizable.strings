@@ -30,9 +30,13 @@
 "Could not remove the VPN configuration." = "Could not remove the VPN configuration.";
 "Could not start the VPN. Check the system configuration and try again." = "Could not start the VPN. Check the system configuration and try again.";
 "Counters measure transfers between iOS and the local engine." = "Counters measure transfers between iOS and the local engine.";
+"Current tunnel failures" = "Current tunnel failures";
 "DNS" = "DNS";
 "DNS IPv4 address" = "DNS IPv4 address";
+"DNS failures" = "DNS failures";
 "DNS over UDP" = "DNS over UDP";
+"DNS query refused (REFUSED)" = "DNS query refused (REFUSED)";
+"DNS server failure (SERVFAIL)" = "DNS server failure (SERVFAIL)";
 "Dark" = "Dark";
 "Default DNS" = "Default DNS";
 "Delete" = "Delete";
@@ -46,6 +50,7 @@
 "Disconnect on sleep" = "Disconnect on sleep";
 "Disconnected" = "Disconnected";
 "Disconnecting" = "Disconnecting";
+"Each count includes all failures of that type since the last tunnel restart. Only the latest reason is shown. A missing DNS reply does not identify the cause." = "Each count includes all failures of that type since the last tunnel restart. Only the latest reason is shown. A missing DNS reply does not identify the cause.";
 "Edit profile" = "Edit profile";
 "Engine stop failures" = "Engine stop failures";
 "Enter a name of up to 80 characters." = "Enter a name of up to 80 characters.";
@@ -68,6 +73,7 @@
 "Name or server" = "Name or server";
 "Network" = "Network";
 "Network requests" = "Network requests";
+"No matching DNS reply within 5 seconds" = "No matching DNS reply within 5 seconds";
 "No profile selected" = "No profile selected";
 "No profiles" = "No profiles";
 "No usable DNS answer" = "No usable DNS answer";
@@ -148,6 +154,11 @@
 "Tunnel statistics" = "Tunnel statistics";
 "Tunnel statistics unavailable. Retrying…" = "Tunnel statistics unavailable. Retrying…";
 "UDP association" = "UDP association";
+"UDP association denied" = "UDP association denied";
+"UDP control connection lost" = "UDP control connection lost";
+"UDP failures" = "UDP failures";
+"UDP setup failed" = "UDP setup failed";
+"UDP setup timed out" = "UDP setup timed out";
 "Unavailable" = "Unavailable";
 "Unexpected relay address" = "Unexpected relay address";
 "Unlock the device and try to open the library again." = "Unlock the device and try to open the library again.";
