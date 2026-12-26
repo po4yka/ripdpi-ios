@@ -1,8 +1,10 @@
+import NetworkExtension
 import Security
 import XCTest
 @testable import RIPDPI
 
 final class LibraryTests: XCTestCase {
+    private let parser = SubscriptionFeed()
     private let dns = "192.0.2.53"
     private let address = "https://example.org/feed?token=private-test-token"
     private let feed = "socks5://192.0.2.10:1080#Alpha\nsocks5://192.0.2.20:1080#Beta"
@@ -14,27 +16,28 @@ final class LibraryTests: XCTestCase {
     override func tearDownWithError() throws {
         let result = SecItemDelete(store.keyQuery as CFDictionary)
         XCTAssertTrue(result == errSecSuccess || result == errSecItemNotFound)
-        if FileManager.default.fileExists(atPath: store.directory.path) {
-            try FileManager.default.removeItem(at: store.directory)
+        let directory = store.file.deletingLastPathComponent()
+        if FileManager.default.fileExists(atPath: directory.path) {
+            try FileManager.default.removeItem(at: directory)
         }
     }
 
-    func testImportFormatsAndLabels() throws {
+    func testImportFormatsAndLabels() async throws {
         let source = UUID()
         for data in [Data(feed.utf8), Data(feed.utf8).base64EncodedData()] {
-            let profiles = try SubscriptionFeed.parse(data, source: source, dns: dns)
+            let profiles = try await parser.parse(data, source: source, dns: dns)
             XCTAssertEqual(profiles.map(\.name), ["Alpha", "Beta"])
             XCTAssertEqual(profiles.map(\.server), ["192.0.2.10", "192.0.2.20"])
             XCTAssertTrue(profiles.allSatisfy { $0.port == 1080 && $0.dns == dns && $0.subscriptionID == source })
         }
         let json = #"{"outbounds":[{"type":"socks","server":"192.0.2.9","server_port":2080,"tag":"Site A","version":"5"}]}"#
-        let list = try SubscriptionFeed.parse(Data(json.utf8), source: source, dns: dns)
+        let list = try await parser.parse(Data(json.utf8), source: source, dns: dns)
         XCTAssertEqual(list.count, 1)
         XCTAssertEqual(list.first?.name, "Site A")
         XCTAssertEqual(list.first?.port, 2080)
     }
 
-    func testRejectInvalidOrUnsupportedProfilesWithoutPartialImport() {
+    func testRejectInvalidOrUnsupportedProfilesWithoutPartialImport() async throws {
         for value in [
             "", "https://example.org", "socks5://192.0.2.1:1080?udp=false", "socks5://name:secret@192.0.2.1:1080",
             "socks5://hostname:1080", "socks5://192.0.2.53:1080", "socks5://192.0.2.1:0", "socks5://10.77.0.1:1080",
@@ -43,11 +46,17 @@ final class LibraryTests: XCTestCase {
             #"{"outbounds":[{"type":"socks","server":"192.0.2.9","server_port":1,"version":"4"}]}"#,
             #"{"outbounds":[{"type":"socks","server":"192.0.2.9","server_port":1,"password":"secret"}]}"#
         ] {
-            XCTAssertThrowsError(try SubscriptionFeed.parse(Data(value.utf8), source: UUID(), dns: dns))
+            do {
+                _ = try await parser.parse(Data(value.utf8), source: UUID(), dns: dns)
+                XCTFail("An unsupported profile was accepted")
+            } catch is LibraryError {}
         }
         let oversized = Data(count: SubscriptionFeed.byteLimit + 1)
-        XCTAssertThrowsError(try SubscriptionFeed.parse(oversized, source: UUID(), dns: dns)) {
-            XCTAssertEqual($0 as? LibraryError, .capacity)
+        do {
+            _ = try await parser.parse(oversized, source: UUID(), dns: dns)
+            XCTFail("An oversized subscription was accepted")
+        } catch {
+            XCTAssertEqual(error as? LibraryError, .capacity)
         }
         for url in ["http://example.org", "https://user:password@example.org", "https://example.org#fragment", "https://"] {
             XCTAssertThrowsError(try SubscriptionFeed.address(url))
@@ -58,55 +67,87 @@ final class LibraryTests: XCTestCase {
         let library = Library(store: store)
         var first = Profile(name: "Home", server: "192.0.2.2", port: 1080, dns: dns)
         let second = Profile(name: "Office", server: "192.0.2.3", port: 2080, dns: dns)
-        XCTAssertThrowsError(try library.save(first))
-        try library.load()
-        try library.save(first)
-        try library.save(second)
+        await expect(.storage) { try await library.save(first) }
+        try await library.load()
+        try await library.save(first)
+        try await library.save(second)
         XCTAssertEqual(library.selected, first)
         first.name = "Updated"
-        try library.save(first)
-        try library.select(second.id)
+        try await library.save(first)
+        try await library.select(second.id)
         let reopened = Library(store: store)
-        try reopened.load()
+        try await reopened.load()
         XCTAssertEqual(reopened.profiles, [first, second])
         XCTAssertEqual(reopened.selected, second)
-        try reopened.deleteProfile(second.id)
+        try await reopened.deleteProfile(second.id)
         XCTAssertNil(reopened.selectedID)
         XCTAssertEqual(reopened.profiles, [first])
-        XCTAssertThrowsError(try reopened.select(second.id))
+        await expect(.changed) { try await reopened.select(second.id) }
     }
 
     @MainActor func testKeyLossNeverReplacesTheLibrary() async throws {
         let library = Library(store: store)
-        try library.load()
+        try await library.load()
         var profile = Profile(name: "Private endpoint", server: "192.0.2.8", port: 1080, dns: dns)
-        try library.save(profile)
+        try await library.save(profile)
         let before = try Data(contentsOf: store.file)
         XCTAssertNil(before.range(of: Data(profile.name.utf8)))
         XCTAssertEqual(SecItemDelete(store.keyQuery as CFDictionary), errSecSuccess)
         profile.name = "Do not persist"
-        XCTAssertThrowsError(try library.save(profile))
+        await expect(.keyMissing) { try await library.save(profile) }
         XCTAssertEqual(library.selected?.name, "Private endpoint")
-        XCTAssertThrowsError(try library.load())
-        XCTAssertThrowsError(try library.deleteProfile(profile.id))
+        XCTAssertEqual(library.recoveryReason, .keyMissing)
+        XCTAssertTrue(library.canReset)
+        await expect(.storage) { try await library.deleteProfile(profile.id) }
         XCTAssertEqual(try Data(contentsOf: store.file), before)
+        XCTAssertTrue(library.canReset)
+        try await library.resetAfterConfirmation()
+        XCTAssertNil(library.recoveryReason)
+        XCTAssertFalse(library.canReset)
+        XCTAssertTrue(library.profiles.isEmpty)
+        try await library.save(profile)
+        try await library.load()
+        XCTAssertEqual(library.selected, profile)
+    }
+
+    @MainActor func testMissingKeyRecoveryRequiresTheSameFileOnConfirmation() async throws {
+        let library = Library(store: store)
+        try await library.load()
+        let profile = Profile(name: "Home", server: "192.0.2.2", port: 1080, dns: dns)
+        try await library.save(profile)
+        XCTAssertEqual(SecItemDelete(store.keyQuery as CFDictionary), errSecSuccess)
+        await expect(.keyMissing) { try await library.select(profile.id) }
+        XCTAssertEqual(library.recoveryReason, .keyMissing)
+        var replacement = try Data(contentsOf: store.file)
+        replacement[0] ^= 1
+        try replacement.write(to: store.file)
+        await expect(.changed) { try await library.resetAfterConfirmation() }
+        XCTAssertEqual(try Data(contentsOf: store.file), replacement)
+        await expect(.keyMissing) { try await library.load() }
+        XCTAssertTrue(library.canReset)
     }
 
     @MainActor func testRefreshPreservesIdentityAndFailureRetainsOldState() async throws {
         let library = Library(store: store) { [feed] _ in Data(feed.utf8) }
-        try library.load()
+        try await library.load()
         try await library.addSubscription(name: "Network", url: address, dns: dns)
         let id = try XCTUnwrap(library.subscriptions.first?.id)
         let beta = try XCTUnwrap(library.profiles.last)
-        try library.select(beta.id)
-        XCTAssertThrowsError(try library.deleteProfile(beta.id))
-        XCTAssertThrowsError(try library.save(beta))
+        try await library.select(beta.id)
+        let manager = NETunnelProviderManager()
+        manager.protocolConfiguration = try InstalledTunnel.configuration(for: beta, disconnectOnSleep: false)
+        var managers = [manager]
+        let tunnel = TunnelController { managers }
+        await tunnel.load()
+        XCTAssertEqual(tunnel.configuredProfileID, beta.id)
+        await expect(.managed) { try await library.deleteProfile(beta.id) }
+        await expect(.managed) { try await library.save(beta) }
         XCTAssertNil(try Data(contentsOf: store.file).range(of: Data("private-test-token".utf8)))
 
         let invalid = Library(store: store) { _ in Data("socks5://192.0.2.4:1080\ninvalid".utf8) }
-        try invalid.load()
+        try await invalid.load()
         do {
-            try await invalid.refresh(id)
+            try await invalid.refresh(id, changeError: tunnel.changeError(for:replacingWith:))
             XCTFail("Partial refresh succeeded")
         } catch {
             XCTAssertEqual(error as? LibraryError, .format)
@@ -114,13 +155,17 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(invalid.subscriptions, library.subscriptions)
         XCTAssertEqual(invalid.profiles, library.profiles)
         let next = Library(store: store) { _ in Data("socks5://192.0.2.20:1080#Renamed".utf8) }
-        try next.load()
+        try await next.load()
         XCTAssertEqual(next.selected, beta)
-        try await next.refresh(id)
+        try await next.refresh(id, changeError: tunnel.changeError(for:replacingWith:))
         XCTAssertEqual(next.profiles.count, 1)
         XCTAssertEqual(next.selectedID, beta.id)
         XCTAssertEqual(next.selected?.name, "Renamed")
-        try next.deleteSubscription(id)
+        XCTAssertNotNil(tunnel.changeError(for: next.profiles))
+        managers.removeAll()
+        await tunnel.load()
+        XCTAssertNil(tunnel.changeError(for: next.profiles))
+        try await next.deleteSubscription(id)
         XCTAssertTrue(next.profiles.isEmpty)
         XCTAssertTrue(next.subscriptions.isEmpty)
         XCTAssertNil(next.selected)
@@ -131,7 +176,7 @@ final class LibraryTests: XCTestCase {
             XCTFail("Invalid DNS must fail before making a request")
             return Data()
         }
-        try library.load()
+        try await library.load()
         for invalid in ["", "127.0.0.1", "example.org", "10.77.0.1", "169.254.1.1"] {
             do {
                 try await library.addSubscription(name: "Home", url: address, dns: invalid)
@@ -145,47 +190,193 @@ final class LibraryTests: XCTestCase {
 
     @MainActor func testRefreshRetainsProfilesIfTunnelNowUsesOne() async throws {
         let library = Library(store: store) { [feed] _ in Data(feed.utf8) }
-        try library.load()
+        try await library.load()
         try await library.addSubscription(name: "Home", url: address, dns: dns)
         let source = try XCTUnwrap(library.subscriptions.first)
-        let next = Library(store: store) { _ in Data("socks5://192.0.2.3:1080".utf8) }
-        try next.load()
-        do {
-            let profile = try XCTUnwrap(next.selected)
-            try await next.refresh(source.id) {
-                XCTAssertTrue(next.isRefreshing(profile))
-                return false
-            }
-            XCTFail("The session now owns a profile")
-        } catch {
-            XCTAssertEqual(error as? LibraryError, .changed)
+        let profile = try XCTUnwrap(library.selected)
+        let manager = NETunnelProviderManager()
+        manager.protocolConfiguration = try InstalledTunnel.configuration(for: profile, disconnectOnSleep: false)
+        var reads = 0
+        let tunnel = TunnelController {
+            reads += 1
+            return reads == 1 ? [] : [manager]
         }
-        try next.load()
+        await tunnel.load()
+        let next = Library(store: store) { _ in
+            await tunnel.load()
+            return Data("socks5://192.0.2.3:1080".utf8)
+        }
+        try await next.load()
+        await expect(.blocked(String(localized: "Remove the VPN configuration in Settings before changing this profile."))) {
+            try await next.refresh(source.id) { original, replacement in
+                XCTAssertTrue(next.isRefreshing(profile))
+                return tunnel.changeError(for: original, replacingWith: replacement)
+            }
+        }
+        XCTAssertEqual(tunnel.configuredProfileID, profile.id)
+        try await next.load()
         XCTAssertEqual(next.profiles, library.profiles)
         XCTAssertEqual(next.subscriptions, [source])
         XCTAssertFalse(next.isRefreshing(try XCTUnwrap(next.selected)))
     }
 
+    @MainActor func testRefreshRequiresKnownVPNAndCannotChangeOrRemoveInstalledEndpoint() async throws {
+        let library = Library(store: store) { [feed] _ in Data(feed.utf8) }
+        try await library.load()
+        try await library.addSubscription(name: "Home", url: address, dns: dns)
+        let source = try XCTUnwrap(library.subscriptions.first)
+        let profile = try XCTUnwrap(library.selected)
+        let original = try Data(contentsOf: store.file)
+        let manager = NETunnelProviderManager()
+        manager.protocolConfiguration = try InstalledTunnel.configuration(for: profile, disconnectOnSleep: false)
+        let tunnel = TunnelController { [manager] }
+        let denied = Library(store: store) { _ in
+            XCTFail("A refresh must check the VPN settings before a download")
+            return Data()
+        }
+        try await denied.load()
+        await expect(.blocked(String(localized: "Check the VPN configurations in Settings before continuing."))) {
+            try await denied.refresh(source.id, changeError: tunnel.changeError(for:replacingWith:))
+        }
+        await tunnel.load()
+        for feed in ["socks5://192.0.2.10:1081", "socks5://192.0.2.20:1080"] {
+            let next = Library(store: store) { _ in Data(feed.utf8) }
+            try await next.load()
+            await expect(.blocked(String(localized: "Remove the VPN configuration in Settings before changing this profile."))) {
+                try await next.refresh(source.id, changeError: tunnel.changeError(for:replacingWith:))
+            }
+            XCTAssertEqual(next.selected, profile)
+            XCTAssertEqual(next.profiles, library.profiles)
+            XCTAssertEqual(next.subscriptions, [source])
+            XCTAssertFalse(next.isRefreshing(profile))
+            XCTAssertEqual(try Data(contentsOf: store.file), original)
+        }
+    }
+
     @MainActor func testDeletionDuringFetchCannotResurrectSubscription() async throws {
         let library = Library(store: store) { [feed] _ in Data(feed.utf8) }
-        try library.load()
+        try await library.load()
         try await library.addSubscription(name: "Network", url: address, dns: dns)
         let id = try XCTUnwrap(library.subscriptions.first?.id)
         weak var refreshing: Library?
         let second = Library(store: store) { [feed] _ in
-            try await MainActor.run { try refreshing?.deleteSubscription(id) }
+            try await refreshing?.deleteSubscription(id)
             return Data(feed.utf8)
         }
         refreshing = second
-        try second.load()
+        try await second.load()
+        let tunnel = TunnelController { [] }
+        await tunnel.load()
         do {
-            try await second.refresh(id)
+            try await second.refresh(id, changeError: tunnel.changeError(for:replacingWith:))
             XCTFail("Deleted subscription returned")
         } catch {
             XCTAssertEqual(error as? LibraryError, .changed)
         }
-        try library.load()
+        try await library.load()
         XCTAssertTrue(library.profiles.isEmpty)
         XCTAssertTrue(library.subscriptions.isEmpty)
+    }
+
+    func testExactSubscriptionLimits() async throws {
+        var bytes = Data(feed.utf8)
+        bytes.append(Data(repeating: 32, count: SubscriptionFeed.byteLimit - bytes.count))
+        let padded = try await parser.parse(bytes, source: UUID(), dns: dns)
+        XCTAssertEqual(padded.count, 2)
+
+        let links = (1...1_000).map { "socks5://192.0.2.20:\($0)" }.joined(separator: "\n")
+        let profiles = try await parser.parse(Data(links.utf8), source: UUID(), dns: dns)
+        XCTAssertEqual(profiles.count, 1_000)
+        let tooMany = links + "\nsocks5://192.0.2.20:1001"
+        do {
+            _ = try await parser.parse(Data(tooMany.utf8), source: UUID(), dns: dns)
+            XCTFail("The profile count exceeded the limit")
+        } catch {
+            XCTAssertEqual(error as? LibraryError, .capacity)
+        }
+    }
+
+    @MainActor func testDamagedLibraryCanOnlyResetTheConfirmedRevision() async throws {
+        let library = Library(store: store)
+        try await library.load()
+        let first = Profile(name: "First", server: "192.0.2.2", port: 1080, dns: dns)
+        try await library.save(first)
+        let intact = try Data(contentsOf: store.file)
+        await expect(.changed) { try await library.resetAfterConfirmation() }
+
+        var damaged = intact
+        damaged[0] ^= 1
+        try damaged.write(to: store.file)
+        await expect(.damaged) { try await library.load() }
+        XCTAssertTrue(library.canReset)
+        XCTAssertEqual(try Data(contentsOf: store.file), damaged)
+
+        damaged[1] ^= 1
+        try damaged.write(to: store.file)
+        await expect(.changed) { try await library.resetAfterConfirmation() }
+        XCTAssertEqual(try Data(contentsOf: store.file), damaged)
+        await expect(.damaged) { try await library.load() }
+        try intact.write(to: store.file)
+        await expect(.changed) { try await library.resetAfterConfirmation() }
+        try await library.load()
+        XCTAssertEqual(library.selected, first)
+        XCTAssertFalse(library.canReset)
+    }
+
+    @MainActor func testLegacySnapshotOpensAndNewerVersionCannotBeReset() async throws {
+        let profile = Profile(name: "Legacy", server: "192.0.2.2", port: 1080, dns: dns)
+        let legacy = LibrarySnapshot(version: nil, profiles: [profile], selectedID: profile.id)
+        let revision = try await store.write(legacy, replacing: nil)
+        let library = Library(store: store)
+        try await library.load()
+        XCTAssertEqual(library.selected, profile)
+        _ = try await store.write(LibrarySnapshot(version: 2), replacing: revision)
+        let before = try Data(contentsOf: store.file)
+        await expect(.incompatible) { try await library.load() }
+        XCTAssertFalse(library.canReset)
+        await expect(.changed) { try await library.resetAfterConfirmation() }
+        XCTAssertEqual(try Data(contentsOf: store.file), before)
+    }
+
+    @MainActor func testStaleWriterCannotReplaceNewerLibrary() async throws {
+        let first = Library(store: store)
+        let second = Library(store: store)
+        try await first.load()
+        try await second.load()
+        let saved = Profile(name: "First", server: "192.0.2.2", port: 1080, dns: dns)
+        let stale = Profile(name: "Second", server: "192.0.2.3", port: 1080, dns: dns)
+        try await first.save(saved)
+        await expect(.changed) { try await second.save(stale) }
+        XCTAssertTrue(second.profiles.isEmpty)
+        XCTAssertFalse(second.busy)
+        try await second.load()
+        XCTAssertEqual(second.profiles, [saved])
+    }
+
+    @MainActor func testCancelledMutationLeavesSelectionAndFileUnchanged() async throws {
+        let library = Library(store: store)
+        try await library.load()
+        let profile = Profile(name: "Keep", server: "192.0.2.2", port: 1080, dns: dns)
+        try await library.save(profile)
+        let before = try Data(contentsOf: store.file)
+        let task = Task { @MainActor in try await library.deleteProfile(profile.id) }
+        task.cancel()
+        do {
+            try await task.value
+            XCTFail("The cancelled deletion succeeded")
+        } catch is CancellationError {}
+        XCTAssertFalse(library.busy)
+        XCTAssertEqual(library.selected, profile)
+        XCTAssertEqual(try Data(contentsOf: store.file), before)
+    }
+
+    @MainActor private func expect(_ expected: LibraryError, file: StaticString = #filePath, line: UInt = #line,
+                                   _ operation: () async throws -> Void) async {
+        do {
+            try await operation()
+            XCTFail("Expected \(expected)", file: file, line: line)
+        } catch {
+            XCTAssertEqual(error as? LibraryError, expected, file: file, line: line)
+        }
     }
 }

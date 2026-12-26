@@ -67,6 +67,7 @@ struct ProfileEditor: View {
                         Text("Use SOCKS5 without authentication. The UDP relay must use the server’s IP address. DNS needs a different address.")
                     case .subscription:
                         Text("Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh.")
+                        Text("On import or refresh, the subscription server receives your IP address and the full URL, including any token in the query.")
                     }
                 }
                 .disabled(pending != nil)
@@ -112,13 +113,13 @@ struct ProfileEditor: View {
                 let dns = dns.trimmingCharacters(in: .whitespacesAndNewlines)
                 switch editor {
                 case .manual(let old):
-                    if let old, tunnel.configuredProfileID == old.id {
-                        error = String(localized: "Remove the VPN configuration in Settings before changing this profile.")
+                    if let old, let reason = tunnel.changeError(for: [old]) {
+                        error = reason
                         return
                     }
-                    try library.save(Profile(id: old?.id ?? UUID(), name: name,
-                                             server: server.trimmingCharacters(in: .whitespacesAndNewlines),
-                                             port: Int(port) ?? 0, dns: dns))
+                    try await library.save(Profile(id: old?.id ?? UUID(), name: name,
+                                                   server: server.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                   port: Int(port) ?? 0, dns: dns))
                 case .subscription:
                     try await library.addSubscription(name: name, url: url, dns: dns)
                 }

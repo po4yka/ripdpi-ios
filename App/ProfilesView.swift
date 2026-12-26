@@ -35,7 +35,7 @@ struct ProfilesView: View {
                         Section {
                             rows(visible)
                             HStack {
-                                Button { refresh(source, profiles: all) } label: {
+                                Button { refresh(source) } label: {
                                     if refreshing == source.id { ProgressView() }
                                     else { Label("Refresh", systemImage: "arrow.clockwise") }
                                 }
@@ -73,7 +73,7 @@ struct ProfilesView: View {
         .confirmationDialog("Delete from this iPhone?", isPresented: Binding(
             get: { deletion != nil }, set: { if !$0 { deletion = nil } }
         ), titleVisibility: .visible, presenting: deletion) { item in
-            Button("Delete", role: .destructive) { remove(item) }
+            Button("Delete", role: .destructive) { Task { await remove(item) } }
             Button("Cancel", role: .cancel) {}
         } message: { item in
             switch item {
@@ -96,7 +96,10 @@ struct ProfilesView: View {
         ForEach(profiles) { profile in
             HStack(spacing: 12) {
                 Button {
-                    do { try library.select(profile.id) } catch { self.error = error.localizedDescription }
+                    Task { @MainActor in
+                        guard !tunnel.locked, !library.busy, refreshing == nil else { return }
+                        do { try await library.select(profile.id) } catch { self.error = error.localizedDescription }
+                    }
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: library.selectedID == profile.id ? "checkmark.circle.fill" : "circle")
@@ -111,7 +114,7 @@ struct ProfilesView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(library.selectedID == profile.id ? .isSelected : [])
-                .disabled(tunnel.locked || refreshing != nil)
+                .disabled(tunnel.locked || library.busy || refreshing != nil)
                 if profile.subscriptionID == nil {
                     Button("Edit profile", systemImage: "pencil") {
                         if canChange([profile]) { editor = .manual(profile) }
@@ -127,37 +130,32 @@ struct ProfilesView: View {
     }
 
     private func canChange(_ profiles: [Profile]) -> Bool {
-        if tunnel.busy || profiles.contains(where: { $0.id == tunnel.configuredProfileID }) {
-            error = String(localized: "Remove the VPN configuration in Settings before changing this profile.")
-            return false
-        }
-        return true
+        error = tunnel.changeError(for: profiles)
+        return error == nil
     }
 
-    private func refresh(_ source: Subscription, profiles: [Profile]) {
-        guard canChange(profiles), refreshing == nil else { return }
+    private func refresh(_ source: Subscription) {
+        guard refreshing == nil else { return }
         refreshing = source.id
         Task {
             defer { refreshing = nil }
             do {
-                try await library.refresh(source.id) {
-                    !tunnel.busy && !profiles.contains { $0.id == tunnel.configuredProfileID }
-                }
+                try await library.refresh(source.id, changeError: tunnel.changeError(for:replacingWith:))
             } catch {
                 self.error = error.localizedDescription
             }
         }
     }
 
-    private func remove(_ item: Deletion) {
+    private func remove(_ item: Deletion) async {
         do {
             switch item {
             case .profile(let profile):
                 guard canChange([profile]) else { return }
-                try library.deleteProfile(profile.id)
+                try await library.deleteProfile(profile.id)
             case .subscription(let source):
                 guard canChange(library.profiles.filter { $0.subscriptionID == source.id }) else { return }
-                try library.deleteSubscription(source.id)
+                try await library.deleteSubscription(source.id)
             }
         } catch {
             self.error = error.localizedDescription

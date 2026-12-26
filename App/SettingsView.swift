@@ -1,12 +1,11 @@
+import NetworkExtension
 import SwiftUI
 
 struct SettingsView: View {
-    @Environment(TunnelController.self) private var tunnel
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("defaultDNS") private var defaultDNS = ""
     @AppStorage("disconnectOnSleep") private var disconnectOnSleep = false
     @State private var dns = ""
-    @State private var confirm = false
 
     var body: some View {
         Form {
@@ -34,13 +33,10 @@ struct SettingsView: View {
             }
             Section {
                 Toggle("Disconnect on sleep", isOn: $disconnectOnSleep)
-                if tunnel.configuredProfileID != nil {
-                    Button("Remove VPN configuration", role: .destructive) { confirm = true }
-                        .disabled(tunnel.locked)
-                }
             } footer: {
-                Text("Sleep settings take effect on the next connection.")
+                Text("Sleep settings apply when you connect or reconnect in this app.")
             }
+            VPNSettingsSection()
             Section {
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
                 Link("Source code", destination: URL(string: "https://github.com/po4yka/ripdpi-ios")!)
@@ -51,10 +47,56 @@ struct SettingsView: View {
         .navigationTitle("Settings")
         .scrollDismissesKeyboard(.immediately)
         .onAppear { dns = defaultDNS }
-        .confirmationDialog("Remove VPN configuration?", isPresented: $confirm, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) { Task { await tunnel.removeConfiguration() } }
-        } message: {
-            Text("Your saved profiles and subscriptions will remain on this device.")
+    }
+}
+
+struct VPNSettingsSection: View {
+    @Environment(TunnelController.self) private var tunnel
+    @State private var removal: VPNConfiguration?
+
+    var body: some View {
+        if tunnel.supported && (tunnel.reconnecting || tunnel.active || !tunnel.configurationKnown || !tunnel.configurations.isEmpty) {
+            Section {
+                if tunnel.reconnecting {
+                    Button("Cancel") { tunnel.disconnect() }
+                } else if tunnel.active {
+                    Button("Disconnect") { tunnel.disconnect() }
+                        .disabled(tunnel.status == .disconnecting)
+                }
+                if !tunnel.configurationKnown {
+                    Button("Reload VPN settings") { Task { await tunnel.load() } }
+                        .disabled(tunnel.busy)
+                } else {
+                    ForEach(tunnel.configurations) { item in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(item.name).font(.headline)
+                            if let profile = item.installed {
+                                Text(verbatim: "\(profile.server):\(profile.port) · DNS \(profile.dns)")
+                                    .monospacedDigit().font(.subheadline)
+                            } else {
+                                Text("Invalid VPN configuration").foregroundStyle(.secondary)
+                            }
+                            Button("Remove VPN configuration", role: .destructive) { removal = item }
+                                .disabled(tunnel.busy || !item.status.permitsConfigurationChange)
+                        }
+                        .privacySensitive()
+                    }
+                }
+            } footer: {
+                if tunnel.needsRepair {
+                    Text("Remove invalid or duplicate VPN configurations before you connect.")
+                } else if !tunnel.configurationKnown && !tunnel.busy {
+                    Text("Could not read the VPN configuration.")
+                }
+            }
+            .confirmationDialog("Remove VPN configuration?", isPresented: Binding(
+                get: { removal != nil }, set: { if !$0 { removal = nil } }
+            ), titleVisibility: .visible, presenting: removal) { item in
+                Button("Remove", role: .destructive) { Task { await tunnel.removeConfiguration(id: item.id) } }
+            } message: { item in
+                Text(item.name)
+                Text("Your saved profiles and subscriptions will remain on this device.")
+            }
         }
     }
 }

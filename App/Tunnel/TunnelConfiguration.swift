@@ -19,6 +19,10 @@ struct InstalledTunnel: Equatable {
         disconnectOnSleep = tunnel.disconnectOnSleep
     }
 
+    func matches(_ profile: Profile) -> Bool {
+        id == profile.id && server == profile.server && Int(port) == profile.port && dns == profile.dns
+    }
+
     static var providerID: String? { Bundle.main.bundleIdentifier.map { $0 + ".PacketTunnel" } }
 
     static func configuration(for profile: Profile, disconnectOnSleep: Bool) throws -> NETunnelProviderProtocol {
@@ -39,5 +43,39 @@ struct InstalledTunnel: Equatable {
         guard let id = owned(config)?.providerConfiguration?["profileID"] as? String else { return nil }
         return UUID(uuidString: id)
     }
+}
 
+// Keep the exact manager that the user selected. Separate entries can share a profile ID
+// or have no valid profile at all. An ID expires on the next preferences read.
+struct VPNConfiguration: Identifiable, Equatable {
+    let id = UUID()
+    let manager: NETunnelProviderManager
+    let name: String
+    let installed: InstalledTunnel?
+    var status: NEVPNStatus
+    private let server: String?
+    private let options: NSDictionary?
+    private let disconnectOnSleep: Bool
+    private let enabled: Bool
+    private let onDemand: Bool
+
+    init?(_ manager: NETunnelProviderManager) {
+        guard let config = InstalledTunnel.owned(manager.protocolConfiguration) else { return nil }
+        self.manager = manager
+        name = manager.localizedDescription ?? "RIPDPI"
+        installed = InstalledTunnel(config)
+        status = manager.connection.status
+        server = config.serverAddress
+        options = config.providerConfiguration as NSDictionary?
+        disconnectOnSleep = config.disconnectOnSleep
+        enabled = manager.isEnabled
+        onDemand = manager.isOnDemandEnabled
+    }
+
+    func stillMatchesManager() -> Bool {
+        guard let current = InstalledTunnel.owned(manager.protocolConfiguration) else { return false }
+        return manager.isEnabled == enabled && manager.isOnDemandEnabled == onDemand &&
+            current.serverAddress == server && (current.providerConfiguration as NSDictionary?) == options &&
+            current.disconnectOnSleep == disconnectOnSleep && (manager.localizedDescription ?? "RIPDPI") == name
+    }
 }

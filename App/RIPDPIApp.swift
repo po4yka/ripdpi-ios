@@ -25,7 +25,9 @@ extension TunnelController {
     var locked: Bool { busy || active }
 
     var stateTitle: LocalizedStringKey {
-        switch status {
+        if !configurationKnown { return "Unavailable" }
+        if reconnecting { return "Reconnecting" }
+        return switch status {
         case .connected: "Connected"
         case .connecting: "Connecting"
         case .disconnecting: "Disconnecting"
@@ -43,16 +45,45 @@ private struct RootView: View {
     @State private var page = Page.home
     @State private var loaded = false
     @State private var loadError: String?
+    @State private var confirmReset = false
+
+    private var safeToReset: Bool {
+        library.canReset && !library.busy && tunnel.configurationKnown &&
+            !tunnel.locked && tunnel.configurations.isEmpty
+    }
 
     var body: some View {
         Group {
-            if let loadError {
-                ContentUnavailableView {
-                    Label("Library unavailable", systemImage: "lock")
-                } description: {
-                    Text(loadError)
-                } actions: {
-                    Button("Try again") { load() }
+            if let loadError = loadError ?? library.recoveryReason?.localizedDescription {
+                NavigationStack {
+                    List {
+                        Section {
+                            Text(loadError)
+                            Button("Try again") { Task { await load() } }
+                                .disabled(library.busy)
+                            if library.canReset {
+                                Button("Reset library", role: .destructive) { confirmReset = true }
+                                    .disabled(!safeToReset)
+                            }
+                        } footer: {
+                            if library.canReset && !tunnel.configurations.isEmpty {
+                                Text("Disconnect and remove the VPN configuration before you reset the library.")
+                            }
+                        }
+                        VPNSettingsSection()
+                    }
+                    .navigationTitle("Library unavailable")
+                    .confirmationDialog("Reset library?", isPresented: $confirmReset, titleVisibility: .visible) {
+                        Button("Reset library", role: .destructive) {
+                            Task {
+                                await tunnel.load()
+                                guard safeToReset else { return }
+                                await load(reset: true)
+                            }
+                        }
+                    } message: {
+                        Text("This permanently deletes all saved profiles and subscriptions from this iPhone.")
+                    }
                 }
             } else if loaded {
                 tabs
@@ -62,7 +93,7 @@ private struct RootView: View {
         }
         .task(id: phase) {
             guard phase == .active else { return }
-            if !loaded { load() }
+            if (!loaded || library.recoveryReason != nil) && !library.busy { await load() }
             await tunnel.load()
         }
         .task(id: phase == .active && tunnel.status == .connected) {
@@ -88,7 +119,7 @@ private struct RootView: View {
                 .tabItem { Label("Profiles", systemImage: "square.stack.3d.up") }.tag(Page.profiles)
             NavigationStack {
                 DiagnosticsView(profile: tunnel.active
-                    ? library.profiles.first { $0.id == tunnel.configuredProfileID } : library.selected,
+                    ? tunnel.activeProfile(in: library.profiles) : library.selected,
                     stats: tunnel.stats, connected: tunnel.status == .connected)
             }
             .tabItem { Label("Diagnostics", systemImage: "waveform.path.ecg") }.tag(Page.diagnostics)
@@ -97,9 +128,11 @@ private struct RootView: View {
         }
     }
 
-    private func load() {
+    private func load(reset: Bool = false) async {
+        loaded = false
         do {
-            try library.load()
+            if reset { try await library.resetAfterConfirmation() }
+            else { try await library.load() }
             loadError = nil
             loaded = true
         } catch {

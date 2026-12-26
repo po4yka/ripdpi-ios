@@ -11,7 +11,7 @@ struct HomeView: View {
     @State private var confirm = false
 
     private var profile: Profile? {
-        tunnel.active ? library.profiles.first { $0.id == tunnel.configuredProfileID } : library.selected
+        tunnel.active ? tunnel.activeProfile(in: library.profiles) : library.selected
     }
 
     var body: some View {
@@ -43,7 +43,9 @@ struct HomeView: View {
                             }
                         }
                         .accessibilityIdentifier("currentProfile")
-                    } else if !tunnel.active {
+                    } else if tunnel.active {
+                        Text("The active profile is unavailable.").foregroundStyle(.secondary)
+                    } else {
                         Text("No profile selected").foregroundStyle(.secondary)
                     }
                 }
@@ -53,6 +55,14 @@ struct HomeView: View {
                     .font(.headline)
                     .padding(.horizontal, 12)
 
+                if (!tunnel.configurationKnown && !tunnel.busy) || tunnel.needsRepair {
+                    Button("Review VPN settings") { page = .settings }
+                }
+                if tunnel.status == .connected {
+                    Button("Check the proxy") { page = .diagnostics }
+                    Text("The VPN status does not verify internet access.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 if let profile {
                     VStack(spacing: 14) {
                         LabeledContent("SOCKS5", value: "\(profile.server):\(String(profile.port))")
@@ -82,27 +92,36 @@ struct HomeView: View {
             if let profile {
                 Button("Connect") {
                     Task {
-                        guard library.selected == profile, !library.isRefreshing(profile) else { return }
+                        guard library.selected == profile, !library.busy, !library.isRefreshing(profile),
+                              tunnel.configurationKnown, !tunnel.needsRepair else { return }
                         await tunnel.connect(profile, disconnectOnSleep: disconnectOnSleep)
                     }
                 }
             }
         } message: {
-            Text("SOCKS5 does not encrypt traffic. Use only a server and network you trust.")
+            Text("SOCKS5 does not encrypt traffic. The server can see destinations and unencrypted data. The DNS resolver receives domain queries. Use only services and networks you trust.")
         }
     }
 
     @ViewBuilder private var actions: some View {
-        if tunnel.active {
+        if tunnel.reconnecting {
+            primary("Cancel") { tunnel.disconnect() }
+        } else if tunnel.active {
             primary("Disconnect") { tunnel.disconnect() }
                 .disabled(tunnel.status == .disconnecting)
-            if tunnel.status == .connected {
-                Button("Reconnect") { Task { await tunnel.reconnect() } }
-                    .disabled(tunnel.busy)
+            if tunnel.status == .connected, let profile {
+                Button("Reconnect") {
+                    Task {
+                        guard !library.busy, tunnel.activeProfile(in: library.profiles) == profile else { return }
+                        await tunnel.reconnect(profile, disconnectOnSleep: disconnectOnSleep)
+                    }
+                }
+                .disabled(tunnel.busy || library.busy || tunnel.needsRepair)
             }
         } else if let profile {
             primary("Connect") { confirm = true }
-                .disabled(!tunnel.supported || tunnel.busy || library.isRefreshing(profile))
+                .disabled(!tunnel.supported || !tunnel.configurationKnown || tunnel.needsRepair ||
+                          tunnel.busy || library.busy || library.isRefreshing(profile))
         } else if library.profiles.isEmpty {
             VStack(spacing: 10) {
                 primary("Add profile") { editor = .manual(nil) }

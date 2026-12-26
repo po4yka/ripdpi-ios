@@ -6,9 +6,12 @@ import RipdpiConfiguration
 
 enum LibraryError: LocalizedError, Equatable {
     case name, profile, url, duplicate, download, format, capacity, storage, changed, managed
+    case locked, keyMissing, damaged, incompatible
+    case blocked(String)
 
     var errorDescription: String? {
         switch self {
+        case .blocked(let reason): reason
         case .name: String(localized: "Enter a name of up to 80 characters.")
         case .profile: String(localized: "Check the SOCKS5 address, port and DNS address.")
         case .url: String(localized: "Enter an HTTPS URL without credentials or a fragment.")
@@ -16,7 +19,11 @@ enum LibraryError: LocalizedError, Equatable {
         case .download: String(localized: "Could not download the subscription.")
         case .format: String(localized: "The subscription must contain only compatible SOCKS5 profiles.")
         case .capacity: String(localized: "The subscription or library is too large.")
-        case .storage: String(localized: "Unlock the device and try to open the library again.")
+        case .storage: String(localized: "Could not access the library. Try again.")
+        case .keyMissing: String(localized: "The library key is missing. Your saved profiles cannot be decrypted.")
+        case .damaged: String(localized: "The library is damaged and cannot be opened.")
+        case .incompatible: String(localized: "Update the app to open this version of the library.")
+        case .locked: String(localized: "Unlock the device and try to open the library again.")
         case .changed: String(localized: "The library changed. Try again.")
         case .managed: String(localized: "Manage this profile through its subscription.")
         }
@@ -63,6 +70,7 @@ struct Subscription: Identifiable, Codable, Equatable {
 }
 
 struct LibrarySnapshot: Codable {
+    var version: Int? = 1
     var profiles: [Profile] = []
     var subscriptions: [Subscription] = []
     var selectedID: UUID?
@@ -71,6 +79,13 @@ struct LibrarySnapshot: Codable {
 @MainActor @Observable
 final class Library {
     private let store: LibraryStore
+    private let parser = SubscriptionFeed()
+    private var revision: LibraryStore.Revision?
+    private var recovery: LibraryStore.Recovery?
+    private(set) var busy = false
+    var recoveryReason: LibraryError? { recovery?.reason }
+    var canReset: Bool { recovery != nil && updating.isEmpty }
+
     private let fetch: (URL) async throws -> Data
     private var state = LibrarySnapshot()
     private var loaded = false
@@ -86,9 +101,29 @@ final class Library {
         self.fetch = fetch
     }
 
-    func load() throws {
+    func load() async throws {
+        guard !busy, updating.isEmpty else { throw LibraryError.changed }
+        busy = true
+        defer { busy = false }
         loaded = false
-        state = try store.read()
+        recovery = nil
+        do {
+            (state, revision) = try await store.read()
+            loaded = true
+        } catch let failure as LibraryStore.Recovery {
+            recovery = failure
+            throw failure.reason
+        }
+    }
+
+    func resetAfterConfirmation() async throws {
+        guard !busy, !loaded, updating.isEmpty, let recovery else { throw LibraryError.changed }
+        busy = true
+        defer { busy = false }
+        try await store.reset(recovery)
+        self.recovery = nil
+        state = LibrarySnapshot()
+        revision = nil
         loaded = true
     }
 
@@ -98,14 +133,14 @@ final class Library {
         return updating.contains(source.url)
     }
 
-    func select(_ id: UUID) throws {
+    func select(_ id: UUID) async throws {
         guard profiles.contains(where: { $0.id == id }) else { throw LibraryError.changed }
         var next = state
         next.selectedID = id
-        try commit(next)
+        try await commit(next)
     }
 
-    func save(_ profile: Profile) throws {
+    func save(_ profile: Profile) async throws {
         guard profile.subscriptionID == nil else { throw LibraryError.managed }
         var profile = profile
         profile.name = try libraryName(profile.name)
@@ -117,15 +152,15 @@ final class Library {
         } else {
             next.profiles.append(profile)
         }
-        try commit(next)
+        try await commit(next)
     }
 
-    func deleteProfile(_ id: UUID) throws {
+    func deleteProfile(_ id: UUID) async throws {
         guard let profile = profiles.first(where: { $0.id == id }) else { throw LibraryError.changed }
         guard profile.subscriptionID == nil else { throw LibraryError.managed }
         var next = state
         next.profiles.removeAll { $0.id == id }
-        try commit(next)
+        try await commit(next)
     }
 
     func addSubscription(name: String, url: String, dns: String) async throws {
@@ -136,26 +171,33 @@ final class Library {
         try await update(source, adding: true)
     }
 
-    func refresh(_ id: UUID, canReplace: () -> Bool = { true }) async throws {
+    func refresh(_ id: UUID, changeError: ([Profile], [Profile]) -> String?) async throws {
         guard let source = subscriptions.first(where: { $0.id == id }) else { throw LibraryError.changed }
-        try await update(source, adding: false, canReplace: canReplace)
+        try await update(source, adding: false, changeError: changeError)
     }
 
-    func deleteSubscription(_ id: UUID) throws {
+    func deleteSubscription(_ id: UUID) async throws {
         guard subscriptions.contains(where: { $0.id == id }) else { throw LibraryError.changed }
         var next = state
         next.subscriptions.removeAll { $0.id == id }
         next.profiles.removeAll { $0.subscriptionID == id }
-        try commit(next)
+        try await commit(next)
     }
 
-    private func update(_ source: Subscription, adding: Bool, canReplace: () -> Bool = { true }) async throws {
+    private func update(_ source: Subscription, adding: Bool,
+                        changeError: ([Profile], [Profile]) -> String? = { _, _ in nil }) async throws {
         guard loaded else { throw LibraryError.storage }
         guard updating.insert(source.url).inserted else { throw LibraryError.changed }
         defer { updating.remove(source.url) }
+        let old = profiles.filter { $0.subscriptionID == source.id }
+        // Validate the current VPN snapshot before contacting the source, then check the parsed replacement.
+        if let reason = changeError(old, old) { throw LibraryError.blocked(reason) }
+        try Task.checkCancellation()
         let content = try await fetch(source.url)
         try Task.checkCancellation()
-        guard canReplace() else { throw LibraryError.changed }
+        let imported = try await parser.parse(content, source: source.id, dns: source.dns, previous: old)
+        try Task.checkCancellation()
+        if let reason = changeError(old, imported) { throw LibraryError.blocked(reason) }
         var refreshed = source
         refreshed.updatedAt = Date()
         var next = state
@@ -166,25 +208,35 @@ final class Library {
             guard let index = subscriptions.firstIndex(of: source) else { throw LibraryError.changed }
             next.subscriptions[index] = refreshed
         }
-        let old = profiles.filter { $0.subscriptionID == source.id }
-        let imported = try SubscriptionFeed.parse(content, source: source.id, dns: source.dns, previous: old)
         let offset = profiles.firstIndex { $0.subscriptionID == source.id } ?? profiles.count
         next.profiles.removeAll { $0.subscriptionID == source.id }
         next.profiles.insert(contentsOf: imported, at: offset)
-        try Task.checkCancellation()
-        try commit(next)
+        try await commit(next)
     }
 
-    private func commit(_ candidate: LibrarySnapshot) throws {
+    private func commit(_ candidate: LibrarySnapshot) async throws {
         guard loaded else { throw LibraryError.storage }
+        guard !busy else { throw LibraryError.changed }
         guard candidate.profiles.count <= SubscriptionFeed.profileLimit else { throw LibraryError.capacity }
+        busy = true
+        defer { busy = false }
         var next = candidate
+        next.version = 1
         if profiles.isEmpty {
             next.selectedID = next.profiles.first?.id
         } else if !next.profiles.contains(where: { $0.id == next.selectedID }) {
             next.selectedID = nil
         }
-        try store.write(next)
+        do {
+            revision = try await store.write(next, replacing: revision)
+        } catch LibraryError.keyMissing {
+            // The store verified the revision before requesting the existing key.
+            // Recovery rechecks both again after the user confirms a reset.
+            loaded = false
+            if let revision { recovery = .init(reason: .keyMissing, revision: revision) }
+            throw LibraryError.keyMissing
+        }
+        // After the atomic write, publish the committed state even if the caller cancelled.
         state = next
     }
 }

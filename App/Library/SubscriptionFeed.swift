@@ -10,7 +10,7 @@ private final class NoSubscriptionRedirects: NSObject, URLSessionTaskDelegate {
     }
 }
 
-enum SubscriptionFeed {
+actor SubscriptionFeed {
     static let profileLimit = 1_000
     static let byteLimit = 512 * 1024
 
@@ -56,8 +56,8 @@ enum SubscriptionFeed {
         }
     }
 
-    static func parse(_ data: Data, source: UUID, dns: String, previous: [Profile] = []) throws -> [Profile] {
-        guard data.count <= byteLimit else { throw LibraryError.capacity }
+    func parse(_ data: Data, source: UUID, dns: String, previous: [Profile] = []) throws -> [Profile] {
+        guard data.count <= Self.byteLimit else { throw LibraryError.capacity }
         guard let content = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !content.isEmpty else { throw LibraryError.format }
 
@@ -66,7 +66,8 @@ enum SubscriptionFeed {
         var seen = Set<String>()
         var profiles: [Profile] = []
         func append(_ server: String, _ port: Int, _ label: String?) throws {
-            guard profiles.count < profileLimit else { throw LibraryError.capacity }
+            try Task.checkCancellation()
+            guard profiles.count < Self.profileLimit else { throw LibraryError.capacity }
             let endpoint = "\(server):\(port)"
             guard seen.insert(endpoint).inserted else { throw LibraryError.format }
             let profile = Profile(id: ids[endpoint] ?? UUID(), name: try libraryName(label ?? endpoint),
@@ -101,7 +102,7 @@ enum SubscriptionFeed {
         return profiles
     }
 
-    private static func parseOutbounds(_ data: Data, append: (String, Int, String?) throws -> Void) throws {
+    private func parseOutbounds(_ data: Data, append: (String, Int, String?) throws -> Void) throws {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               root.count == 1, let outbounds = root["outbounds"] as? [[String: Any]] else {
             throw LibraryError.format
