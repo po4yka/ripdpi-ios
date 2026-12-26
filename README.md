@@ -16,7 +16,7 @@ On a machine with a shared build gate, prefix each script with `build-gate --`. 
 
 The host uses `RipdpiConfiguration` to validate profiles. Only the packet tunnel extension links the Rust engine. CI checks the Apple dependency graph for security advisories and tests the release archive with a local SOCKS5 server. To run the archive tests after bootstrap, use `bash .build/RIPDPI/scripts/native/ios-test.sh`.
 
-Open `RIPDPI.xcodeproj`. The checked-in project builds without XcodeGen. To change targets or source membership, edit `project.yml` and regenerate with XcodeGen 2.49.1. For device builds set a unique `RIPDPI_BUNDLE_ID` and a signing team for both targets. Both provisioning profiles need the packet tunnel capability. The simulator supports the profile library, settings and diagnostics. It cannot verify a system VPN connection.
+Open `RIPDPI.xcodeproj`. The checked-in project builds without XcodeGen. To change targets or source membership, edit `project.yml` and regenerate with XcodeGen 2.49.1. For device builds set a unique `RIPDPI_BUNDLE_ID` and a signing team for both targets. Both provisioning profiles need the packet tunnel capability. The simulator supports the profile library, settings and diagnostics. It cannot verify a system VPN connection. For the device procedure, see [Device acceptance](DEVICE-ACCEPTANCE.md).
 
 ## Profiles and data
 
@@ -32,7 +32,11 @@ If iOS cannot read the VPN configuration, reload it in Settings. Remove duplicat
 
 The system VPN status indicates the state of the tunnel. It does not guarantee internet access. **Check server** sends a SOCKS5 greeting. **Check DNS through SOCKS5** also asks the proxy to connect to the configured DNS server on TCP port 53 and sends a root SOA query through its UDP relay. The results apply to that proxy and resolver. These checks do not test the system VPN route. The app discards results when the profile, session or network changes.
 
-Packet counters measure local transfers. Queue drops refer to the current worker. The share sheet exports network type, connection state and available counters and measurements without profile names, addresses or subscription links. Open Settings to read the privacy policy and license offline.
+**Current tunnel failures** shows the time, latest reason and total count for each category since the last engine start. UDP reasons include a denied association, a relay address mismatch, setup timeout, other setup errors and loss of the control connection. A path change can restart the worker and reset these values.
+
+The extension observes up to 128 outstanding single-question UDP requests to the configured IPv4 resolver on port 53. It sends no probes. It uses a short-lived question hash to match replies. A timeout means no matching reply was observed within five seconds of the last accepted write. A local UDP failure can also cause this symptom. The extension reports SERVFAIL and REFUSED only for unambiguous replies with no answer or authority records and at most one EDNS(0) OPT record. It does not inspect encrypted DNS.
+
+Packet counters measure local transfers. Queue drops refer to the current worker. The share sheet exports network type, connection state, available counters, measurements and fixed failure labels. It omits worker IDs, event times, profile names, addresses, DNS questions and subscription links. Open Settings to read the privacy policy and license offline.
 
 ## Upstream materials
 

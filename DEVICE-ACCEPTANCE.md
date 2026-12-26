@@ -29,3 +29,18 @@ Use the same device, route, payload and thermal conditions for comparison. Run 3
 Use Instruments on the extension to measure idle and peak physical footprint, energy and open descriptors. Compare idle values before and after the run. Record queue drops per worker, discarded packets, failed stops and unexpected terminations. Measure throughput with a file of known size on a controlled HTTPS endpoint without redirects or compression. Divide payload bytes by elapsed seconds. Compare with the direct test on the same network.
 
 Investigate crashes, sustained resource growth, lost Stop requests and unexpected routing before release. Set resource budgets from device measurements. Simulator process memory and loopback throughput cannot establish device limits. Remove only the test configuration when finished.
+
+## Local reference for build 3
+
+The Release build uses RIPDPI `d08d2620c5bbd18610a792035d9710cf09ff32ed`,
+network `003935b7b931b466f80a8e664854c4ad36f2dbff` and Android libraries
+`1c77f806d0bd72fc8356c093e90cdcff0191b402`. Only the network library enters the Apple build.
+
+On Xcode 27.3 with an iPhone 18 Pro simulator (iOS 27.3), the archive test
+sent 1,024 UDP packets of 1,200 payload bytes each over loopback. All replies
+matched in 0.13034 seconds. The test process reported a physical footprint of
+26,691,792 bytes. This is a single local sample. It includes the test harness.
+The packet pump also completed 30 start/stop cycles and 20 worker replacements.
+
+The device build was unsigned. Signed installation, system VPN routing, network
+changes on a phone, sustained load, extension memory and energy remain untested.
