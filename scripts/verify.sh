@@ -32,7 +32,7 @@ cmp RipdpiKit.revision "$app/RipdpiKit.revision"
 cmp RipdpiKit.revision "$extension/RipdpiKit.revision"
 xcrun nm -gU "$app/RIPDPI" > .build/host-symbols
 xcrun nm -gU "$extension/PacketTunnel" > .build/provider-symbols
-for symbol in ripdpi_start ripdpi_stop ripdpi_read ripdpi_write ripdpi_queue_drops; do
+for symbol in ripdpi_start ripdpi_stop ripdpi_read ripdpi_write ripdpi_queue_drops ripdpi_udp_failure; do
     if grep -Eq " T _${symbol}$" .build/host-symbols; then
         echo "The host links the packet engine: $symbol" >&2
         exit 1
