@@ -104,7 +104,7 @@ struct HomeView: View {
     }
 
     @ViewBuilder private var actions: some View {
-        if tunnel.reconnecting {
+        if tunnel.reconnecting || tunnel.connecting {
             primary("Cancel") { tunnel.disconnect() }
         } else if tunnel.active {
             primary("Disconnect") { tunnel.disconnect() }

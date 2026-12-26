@@ -27,6 +27,7 @@ extension TunnelController {
     var stateTitle: LocalizedStringKey {
         if !configurationKnown { return "Unavailable" }
         if reconnecting { return "Reconnecting" }
+        if connecting { return "Connecting" }
         return switch status {
         case .connected: "Connected"
         case .connecting: "Connecting"
@@ -96,8 +97,9 @@ private struct RootView: View {
             if (!loaded || library.recoveryReason != nil) && !library.busy { await load() }
             await tunnel.load()
         }
-        .task(id: phase == .active && tunnel.status == .connected) {
-            while phase == .active && tunnel.status == .connected && !Task.isCancelled {
+        .task(id: phase == .active ? tunnel.samplingSession : nil) {
+            guard let session = tunnel.samplingSession else { return }
+            while phase == .active && tunnel.samplingSession == session && !Task.isCancelled {
                 await tunnel.refreshStats()
                 do { try await Task.sleep(for: .seconds(5)) } catch { break }
             }

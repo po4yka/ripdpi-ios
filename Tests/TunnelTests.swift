@@ -42,10 +42,10 @@ final class TunnelTests: XCTestCase {
         XCTAssertEqual(request, .reconnect)
         request.observe(from: .disconnected, to: .disconnected)
         XCTAssertEqual(request, .reconnect)
-        request.finishReconnect(cancelled: true)
+        request.finishStart(cancelled: true)
         XCTAssertEqual(request, .stop)
         request.observe(from: .disconnected, to: .disconnected)
-        request.finishReconnect(cancelled: false)
+        request.finishStart(cancelled: false)
         XCTAssertEqual(request, .stop)
         request.observe(from: .disconnected, to: .connecting)
         XCTAssertEqual(request, .idle)
@@ -57,6 +57,166 @@ final class TunnelTests: XCTestCase {
         XCTAssertEqual(request, .reconnect)
         request.observe(from: .disconnected, to: .connected)
         XCTAssertEqual(request, .idle)
+    }
+
+    func testStopSurvivesALateStartUntilTheOperationCompletes() {
+        for status in [NEVPNStatus.connecting, .connected, .reasserting] {
+            var request = TunnelIntent.stop
+            XCTAssertTrue(request.observe(from: .disconnected, to: status, starting: true))
+            XCTAssertFalse(request.observe(from: status, to: status, starting: true))
+            request.finishStart(cancelled: false)
+            XCTAssertEqual(request, .stop)
+            request.observe(from: status, to: .disconnected)
+            XCTAssertFalse(request.observe(from: .disconnected, to: status))
+            XCTAssertEqual(request, .idle)
+        }
+        var stopping = TunnelIntent.stop
+        XCTAssertTrue(stopping.observe(from: .connecting, to: .connected))
+        XCTAssertTrue(stopping.observe(from: .connected, to: .reasserting))
+        XCTAssertFalse(stopping.observe(from: .reasserting, to: .disconnecting))
+    }
+
+    @MainActor
+    func testStopFollowsOnlyTheSameUnambiguousOwnedProfileAcrossReload() throws {
+        let old = NETunnelProviderManager()
+        let replacement = NETunnelProviderManager()
+        for manager in [old, replacement] {
+            manager.protocolConfiguration = try InstalledTunnel.configuration(for: profile, disconnectOnSleep: false)
+        }
+        let before = try XCTUnwrap(VPNConfiguration(old))
+        let after = try XCTUnwrap(VPNConfiguration(replacement))
+        let target = TunnelStopTarget(old, configurations: [before])
+        XCTAssertTrue(target.matches(replacement, configurations: [after]))
+        XCTAssertFalse(target.matches(replacement, configurations: [before, after]))
+        XCTAssertFalse(TunnelStopTarget(old, configurations: [before, after]).matches(replacement, configurations: [after]))
+        XCTAssertFalse(TunnelStopTarget(old, configurations: []).matches(replacement, configurations: [after]))
+        replacement.protocolConfiguration?.disconnectOnSleep = true
+        XCTAssertFalse(target.matches(replacement, configurations: [after]))
+        XCTAssertFalse(target.matches(replacement, configurations: [try XCTUnwrap(VPNConfiguration(replacement))]))
+        var another = profile
+        another.id = UUID()
+        replacement.protocolConfiguration = try InstalledTunnel.configuration(for: another, disconnectOnSleep: false)
+        XCTAssertFalse(target.matches(replacement, configurations: [try XCTUnwrap(VPNConfiguration(replacement))]))
+        (old.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier = "other.provider"
+        XCTAssertFalse(target.matches(old, configurations: [before]))
+    }
+
+    func testCancelledStartRetriesStopOnlyForTheFirstLateAcknowledgement() {
+        let timeout = ContinuousClock.now
+        var failure = TunnelFailure()
+        failure.beganStart()
+        failure.cancelledStart(at: timeout)
+        var request = TunnelIntent.stop
+        request.finishStart(cancelled: false)
+        XCTAssertNil(failure.observe(from: .disconnected, to: .disconnected, intent: request))
+        let late = timeout + .seconds(1)
+        XCTAssertTrue(request.observe(from: .disconnected, to: .connecting,
+                                      starting: failure.protectsStop(starting: false, at: late)))
+        XCTAssertNil(failure.observe(from: .disconnected, to: .connecting, intent: request))
+        XCTAssertNil(failure.observe(from: .connecting, to: .disconnected, intent: request))
+        XCTAssertFalse(request.observe(from: .disconnected, to: .connecting,
+                                       starting: failure.protectsStop(starting: false, at: late)))
+        XCTAssertEqual(request, .idle)
+    }
+
+    func testExpiredCancelledStartDoesNotStopIndependentSettingsConnection() {
+        let timeout = ContinuousClock.now
+        var failure = TunnelFailure()
+        failure.beganStart()
+        failure.cancelledStart(at: timeout)
+        var request = TunnelIntent.stop
+        let expired = failure.protectsStop(starting: false, at: timeout + .seconds(5))
+        XCTAssertFalse(request.observe(from: .disconnected, to: .connected, starting: expired))
+        XCTAssertEqual(request, .idle)
+        XCTAssertFalse(request.observe(from: .connected, to: .reasserting))
+    }
+
+    func testFastFailurePreservesStartCauseAcrossDisconnectingAndReload() throws {
+        var failure = TunnelFailure()
+        failure.beganStart()
+        XCTAssertNil(failure.observe(from: .disconnected, to: .disconnected, intent: .connect))
+        XCTAssertTrue(failure.awaitingStart)
+        XCTAssertNil(failure.observe(from: .disconnected, to: .connecting, intent: .idle))
+        XCTAssertFalse(failure.awaitingStart)
+        XCTAssertNil(failure.observe(from: .connecting, to: .disconnecting, intent: .idle))
+        XCTAssertEqual(failure.observe(from: .disconnecting, to: .disconnected, intent: .idle), .connecting)
+        let pending = try XCTUnwrap(failure.id)
+        XCTAssertNil(failure.observe(from: .disconnected, to: .disconnected, intent: .idle))
+        XCTAssertEqual(failure.id, pending)
+        failure.beganStart()
+        XCTAssertNil(failure.id)
+        XCTAssertNil(failure.observe(from: .disconnected, to: .disconnecting, intent: .reconnect))
+        XCTAssertEqual(failure.observe(from: .disconnecting, to: .disconnected, intent: .reconnect), .connecting)
+        XCTAssertNotEqual(failure.id, pending)
+    }
+
+    func testDeliberateStopAndFirstHalfOfReconnectDoNotReportFailures() {
+        var failure = TunnelFailure()
+        XCTAssertNil(failure.observe(from: .connected, to: .disconnecting, intent: .reconnect))
+        XCTAssertNil(failure.observe(from: .disconnecting, to: .disconnected, intent: .reconnect))
+        failure.beganStart()
+        XCTAssertNil(failure.observe(from: .disconnected, to: .connecting, intent: .stop))
+        XCTAssertNil(failure.observe(from: .connecting, to: .disconnected, intent: .stop))
+        XCTAssertNil(failure.id)
+        XCTAssertFalse(failure.awaitingStart)
+    }
+
+    func testLateStatisticsCannotOverwriteTheNewSession() throws {
+        var samples = TunnelSamples()
+        let previous = try XCTUnwrap(samples.begin())
+        XCTAssertNil(samples.begin())
+        samples = TunnelSamples()
+        let current = try XCTUnwrap(samples.begin())
+        let snapshot = TunnelStats(receivedBytes: 12, sentBytes: 0, receivedPackets: 1,
+                                   sentPackets: 0, reconnects: 1, physicalFootprint: nil)
+        samples.finish(previous, snapshot: snapshot)
+        XCTAssertNil(samples.stats)
+        XCTAssertNil(samples.begin())
+        samples.finish(current, snapshot: snapshot)
+        XCTAssertEqual(samples.stats?.receivedBytes, 12)
+        let cancelled = try XCTUnwrap(samples.begin())
+        samples.finish(cancelled, snapshot: nil, cancelled: true)
+        XCTAssertFalse(samples.unavailable)
+        XCTAssertEqual(samples.stats?.receivedBytes, 12)
+        XCTAssertNotNil(samples.begin())
+    }
+
+    func testPathRestartInvalidatesDiagnosticsEvenAfterAMissingSample() throws {
+        var samples = TunnelSamples()
+        let initial = samples.sessionID
+        for count: UInt64? in [0, nil, 1, 1] {
+            let previous = samples.sessionID
+            let snapshot = count.map { TunnelStats(receivedBytes: 1, sentBytes: 0, receivedPackets: 1,
+                                                   sentPackets: 0, reconnects: $0, physicalFootprint: nil) }
+            let request = try XCTUnwrap(samples.begin())
+            samples.finish(request, snapshot: snapshot)
+            XCTAssertEqual(samples.unavailable, count == nil)
+            XCTAssertEqual(samples.stats?.reconnects, count)
+            if count == 1 {
+                XCTAssertNotEqual(samples.sessionID, initial)
+                if previous != initial { XCTAssertEqual(samples.sessionID, previous) }
+            } else {
+                XCTAssertEqual(samples.sessionID, initial)
+            }
+        }
+    }
+
+    func testNewWorkerInvalidatesSessionWithUnchangedReconnectCount() throws {
+        var samples = TunnelSamples()
+        var snapshot = TunnelStats(receivedBytes: 1, sentBytes: 0, receivedPackets: 1,
+                                   sentPackets: 0, reconnects: 0, physicalFootprint: nil, workerID: 123)
+        let first = try XCTUnwrap(samples.begin())
+        samples.finish(first, snapshot: snapshot)
+        let original = samples.sessionID
+        snapshot.workerID = 456
+        let second = try XCTUnwrap(samples.begin())
+        samples.finish(second, snapshot: snapshot)
+        XCTAssertNotEqual(samples.sessionID, original)
+        XCTAssertEqual(samples.stats?.workerID, 456)
+        let restarted = samples.sessionID
+        let third = try XCTUnwrap(samples.begin())
+        samples.finish(third, snapshot: snapshot)
+        XCTAssertEqual(samples.sessionID, restarted)
     }
 
     func testInvalidDNSCannotReplaceAnInstalledProfile() throws {
@@ -184,14 +344,17 @@ final class TunnelTests: XCTestCase {
                                String(localized: "Wait for the VPN settings to finish updating."))
                 await loading?.load()
                 await loading?.load()
-                return []
+                return [manager]
             }
-            return [manager]
+            XCTAssertNil(loading?.configuredProfileID, "Do not publish a superseded snapshot")
+            XCTAssertFalse(loading?.configurationKnown ?? true)
+            return []
         }
         loading = controller
         await controller.load()
         XCTAssertEqual(reads, 2)
-        XCTAssertEqual(controller.configuredProfileID, profile.id)
+        XCTAssertNil(controller.configuredProfileID)
+        XCTAssertTrue(controller.configurationKnown)
         XCTAssertFalse(controller.busy)
     }
 

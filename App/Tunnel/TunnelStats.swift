@@ -12,6 +12,7 @@ struct TunnelStats: Decodable {
     var stalePackets: UInt64?
     var stopFailures: UInt64?
     var queueDrops: UInt64?
+    var workerID: UInt64?
 
     static func read(_ session: NETunnelProviderSession) async throws -> Self {
         let (stream, reply) = AsyncStream<Data>.makeStream()

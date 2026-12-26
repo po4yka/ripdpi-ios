@@ -5,16 +5,124 @@ import Observation
 // A disconnected status can be an intermediate step in a user-requested restart.
 // A subsequent cancellation must survive status notifications and preference reloads.
 enum TunnelIntent {
-    case idle, reconnect, stop
+    case idle, connect, reconnect, stop
 
-    mutating func observe(from previous: NEVPNStatus, to status: NEVPNStatus) {
-        if previous.permitsConfigurationChange && (status == .connecting || status == .connected) {
+    // Return true if the same connection advances despite a pending Stop.
+    @discardableResult
+    mutating func observe(from previous: NEVPNStatus, to status: NEVPNStatus, starting: Bool = false) -> Bool {
+        guard previous != status, status == .connecting || status == .connected || status == .reasserting else {
+            return false
+        }
+        if previous.permitsConfigurationChange && !(self == .stop && starting) {
             self = .idle
         }
+        return self == .stop
     }
 
-    mutating func finishReconnect(cancelled: Bool) {
-        if self == .reconnect { self = cancelled ? .stop : .idle }
+    mutating func finishStart(cancelled: Bool) {
+        if self == .connect || self == .reconnect { self = cancelled ? .stop : .idle }
+    }
+}
+
+// Preferences can return a new manager for the same system configuration.
+// A different object must match a unique, intact snapshot on both reads.
+struct TunnelStopTarget {
+    private weak var original: NETunnelProviderManager?
+    private let installed: InstalledTunnel?
+
+    init(_ manager: NETunnelProviderManager, configurations: [VPNConfiguration]) {
+        original = manager
+        installed = Self.uniqueProfile(manager, in: configurations)
+    }
+
+    func matches(_ manager: NETunnelProviderManager, configurations: [VPNConfiguration]) -> Bool {
+        guard InstalledTunnel.owned(manager.protocolConfiguration) != nil else { return false }
+        if manager === original { return installed == nil || InstalledTunnel(manager.protocolConfiguration) == installed }
+        guard let installed else { return false }
+        return Self.uniqueProfile(manager, in: configurations) == installed
+    }
+
+    private static func uniqueProfile(_ manager: NETunnelProviderManager, in entries: [VPNConfiguration]) -> InstalledTunnel? {
+        guard entries.count == 1, let entry = entries.first, entry.manager === manager,
+              entry.stillMatchesManager() else { return nil }
+        return entry.installed
+    }
+}
+
+// A preferences reload can replace the manager without changing the connection.
+// Keep a pending disconnect reason independent of statistics and diagnostics.
+struct TunnelFailure {
+    private(set) var id: UUID?
+    private(set) var awaitingStart = false
+    private var connecting = false
+    private var lateStartDeadline: ContinuousClock.Instant?
+
+    mutating func beganStart() {
+        id = nil
+        awaitingStart = true
+        connecting = true
+        lateStartDeadline = nil
+    }
+
+    mutating func cancelledStart(at now: ContinuousClock.Instant = .now) {
+        // Only the first acknowledgement can belong to the cancelled start.
+        // Do not suppress a later connection from iOS Settings indefinitely.
+        lateStartDeadline = now + .seconds(5)
+    }
+
+    func protectsStop(starting: Bool, at now: ContinuousClock.Instant = .now) -> Bool {
+        guard let lateStartDeadline else { return starting }
+        return awaitingStart && now < lateStartDeadline
+    }
+
+    mutating func observe(from previous: NEVPNStatus, to status: NEVPNStatus, intent: TunnelIntent) -> NEVPNStatus? {
+        guard previous != status else { return nil }
+        id = nil
+        awaitingStart = false
+        switch status {
+        case .connecting: connecting = true
+        case .disconnecting: break
+        case .disconnected:
+            defer { connecting = false }
+            guard !previous.permitsConfigurationChange, intent != .stop,
+                  intent != .reconnect || connecting else { return nil }
+            id = UUID()
+            return connecting ? .connecting : previous
+        default: connecting = false
+        }
+        return nil
+    }
+}
+
+struct TunnelSamples {
+    private(set) var sessionID = UUID()
+    private(set) var stats: TunnelStats?
+    private(set) var unavailable = false
+    private var request: UUID?
+    private var reconnects: UInt64?
+    private var workerID: UInt64?
+
+    mutating func begin() -> UUID? {
+        guard request == nil else { return nil }
+        request = UUID()
+        return request
+    }
+
+    mutating func finish(_ id: UUID, snapshot: TunnelStats?, cancelled: Bool = false) {
+        guard request == id else { return }
+        request = nil
+        guard !cancelled else { return }
+        // A short reassertion can begin and end between two status notifications.
+        if let snapshot {
+            // The provider can also restart with the same reconnect count.
+            if let reconnects, reconnects != snapshot.reconnects || workerID != snapshot.workerID {
+                sessionID = UUID()
+            }
+            reconnects = snapshot.reconnects
+            workerID = snapshot.workerID
+        }
+        stats = snapshot
+        unavailable = snapshot == nil
     }
 }
 
@@ -24,9 +132,11 @@ final class TunnelController {
     private(set) var configurations: [VPNConfiguration] = []
     private(set) var configurationKnown = false
     private(set) var busy = false
-    private(set) var stats: TunnelStats?
-    private(set) var statsUnavailable = false
-    private(set) var sessionID = UUID()
+    private var samples = TunnelSamples()
+    var stats: TunnelStats? { samples.stats }
+    var statsUnavailable: Bool { samples.unavailable || (!configurationKnown && status == .connected) }
+    var sessionID: UUID { samples.sessionID }
+    var samplingSession: UUID? { configurationKnown && !busy && status == .connected ? sessionID : nil }
     var error: String?
 
     #if targetEnvironment(simulator)
@@ -36,11 +146,14 @@ final class TunnelController {
     #endif
 
     @ObservationIgnored private var manager: NETunnelProviderManager?
+    @ObservationIgnored private var stopTarget: TunnelStopTarget?
     private var intent = TunnelIntent.idle
+    @ObservationIgnored private var starting = false
+    @ObservationIgnored private var failure = TunnelFailure()
     private var stopRequested: Bool { intent == .stop }
+    var connecting: Bool { intent == .connect }
     var reconnecting: Bool { intent == .reconnect }
     @ObservationIgnored private var reloadRequested = false
-    @ObservationIgnored private var sampling: UUID?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     private let loadManagers: (@MainActor () async throws -> [NETunnelProviderManager])?
 
@@ -51,10 +164,14 @@ final class TunnelController {
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: .NEVPNStatusDidChange, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.updateStatus() }
+                MainActor.assumeIsolated { self?.updateStatus() }
             },
             center.addObserver(forName: .NEVPNConfigurationChange, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in await self?.load() }
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if self.busy { self.reloadRequested = true }
+                    else { Task { await self.load() } }
+                }
             }
         ]
     }
@@ -100,10 +217,8 @@ final class TunnelController {
     }
 
     func connect(_ profile: Profile, disconnectOnSleep: Bool) async {
-        guard supported, !busy else { return }
-        intent = .idle
-        error = nil
-        await perform {
+        guard supported, !busy, !Task.isCancelled else { return }
+        await start(.connect) {
             try await readPreferences()
             guard !stopRequested, !Task.isCancelled else { return }
             guard status.permitsConfigurationChange else {
@@ -116,8 +231,9 @@ final class TunnelController {
 
     func disconnect() {
         intent = .stop
-        if InstalledTunnel.owned(manager?.protocolConfiguration) != nil {
-            manager?.connection.stopVPNTunnel()
+        if let manager, InstalledTunnel.owned(manager.protocolConfiguration) != nil {
+            stopTarget = TunnelStopTarget(manager, configurations: configurations)
+            manager.connection.stopVPNTunnel()
         }
         updateStatus()
     }
@@ -126,10 +242,7 @@ final class TunnelController {
         guard supported, !busy, !stopRequested, !Task.isCancelled, configurationKnown, !needsRepair, let entry = current,
               entry.manager.connection.status == .connected, let previous = entry.installed,
               previous.matches(profile), entry.stillMatchesManager() else { return }
-        error = nil
-        await perform {
-            intent = .reconnect
-            defer { intent.finishReconnect(cancelled: Task.isCancelled) }
+        await start(.reconnect) {
             entry.manager.connection.stopVPNTunnel()
             let deadline = ContinuousClock.now + .seconds(15)
             while entry.manager.connection.status != .disconnected {
@@ -184,16 +297,25 @@ final class TunnelController {
     }
 
     func refreshStats() async {
-        guard configurationKnown, sampling == nil, let session = manager?.connection as? NETunnelProviderSession,
-              session.status == .connected else { return }
-        let request = UUID()
-        sampling = request
+        guard samplingSession != nil, let session = manager?.connection as? NETunnelProviderSession,
+              session.status == .connected, let request = samples.begin() else { return }
         let snapshot = try? await TunnelStats.read(session)
-        guard sampling == request else { return }
-        sampling = nil
-        guard !Task.isCancelled else { return }
-        stats = session.status == .connected ? snapshot : nil
-        statsUnavailable = session.status == .connected && snapshot == nil
+        let cancelled = Task.isCancelled || samplingSession == nil || manager?.connection !== session ||
+            session.status != .connected
+        samples.finish(request, snapshot: snapshot, cancelled: cancelled)
+    }
+
+    private func start(_ action: TunnelIntent, operation: () async throws -> Void) async {
+        starting = true
+        intent = action
+        stopTarget = nil
+        failure = TunnelFailure()
+        error = nil
+        defer {
+            intent.finishStart(cancelled: Task.isCancelled)
+            starting = false
+        }
+        await perform(operation)
     }
 
     private func configureAndStart(_ profile: Profile, disconnectOnSleep: Bool) async throws {
@@ -225,21 +347,33 @@ final class TunnelController {
             error = String(localized: "The VPN configuration changed. Select the profile again.")
             return
         }
-        try manager.connection.startVPNTunnel()
+        failure.beganStart()
+        do { try manager.connection.startVPNTunnel() }
+        catch {
+            failure = TunnelFailure()
+            throw error
+        }
         do {
             let deadline = ContinuousClock.now + .seconds(5)
-            while manager.connection.status == .disconnected && !stopRequested {
+            // Stop can arrive before iOS acknowledges start. Wait for the transition
+            // so the old disconnected status cannot swallow a user's cancellation.
+            while manager.connection.status == .disconnected && failure.awaitingStart {
                 guard ContinuousClock.now < deadline else { throw URLError(.timedOut) }
                 try await Task.sleep(for: .milliseconds(100))
             }
             try Task.checkCancellation()
         } catch {
-            if Task.isCancelled { intent = .stop }
+            if !stopRequested && !Task.isCancelled {
+                self.error = String(localized: "The tunnel could not connect.")
+            }
+            intent = .stop
+            failure.cancelledStart()
+            if stopTarget == nil { stopTarget = TunnelStopTarget(manager, configurations: configurations) }
             manager.connection.stopVPNTunnel()
             throw error
         }
         updateStatus()
-        if !stopRequested && (status == .invalid || status == .disconnecting) {
+        if !stopRequested && status == .invalid {
             error = String(localized: "The tunnel could not connect.")
         }
     }
@@ -258,58 +392,58 @@ final class TunnelController {
             }
         }
         // Coalesce notifications while a save, removal or load is in progress.
-        while reloadRequested {
-            reloadRequested = false
-            do { try await readPreferences() } catch { continue }
-        }
+        if reloadRequested { try? await readPreferences() }
     }
 
     private func readPreferences() async throws {
-        defer {
-            sampling = nil
-            stats = nil
-            statsUnavailable = !configurationKnown && status == .connected
-            sessionID = UUID()
-            updateStatus()
-        }
-        do {
-            let managers: [NETunnelProviderManager]
-            if let loadManagers { managers = try await loadManagers() }
-            else { managers = try await NETunnelProviderManager.loadAllFromPreferences() }
-            configurations = managers.compactMap(VPNConfiguration.init)
-            if !configurationKnown { error = nil }
-            configurationKnown = true
-        } catch {
-            // Retain the previous connection only so that Stop is still available.
-            configurations = []
-            configurationKnown = false
-            self.error = String(localized: "Could not read the VPN configuration.")
-            throw error
+        samples = TunnelSamples()
+        defer { updateStatus() }
+        while true {
+            reloadRequested = false
+            do {
+                let managers: [NETunnelProviderManager]
+                if let loadManagers { managers = try await loadManagers() }
+                else { managers = try await NETunnelProviderManager.loadAllFromPreferences() }
+                // A newer notification invalidates this snapshot, including for a pending start.
+                if reloadRequested { continue }
+                let previous = current?.installed
+                configurations = managers.compactMap(VPNConfiguration.init)
+                if current?.installed != previous { failure = TunnelFailure() }
+                if !configurationKnown { error = nil }
+                configurationKnown = true
+                return
+            } catch {
+                if reloadRequested { continue }
+                // Retain the previous connection only so that Stop is still available.
+                configurations = []
+                configurationKnown = false
+                failure = TunnelFailure()
+                self.error = String(localized: "Could not read the VPN configuration.")
+                throw error
+            }
         }
     }
 
     private func updateStatus() {
         let previous = status
+        let previousManager = manager
         for index in configurations.indices {
             configurations[index].status = configurations[index].manager.connection.status
         }
         if configurationKnown { manager = current?.manager }
         status = manager?.connection.status ?? .invalid
-        if status != previous { sessionID = UUID() }
-        if status != .connected {
-            stats = nil
-            sampling = nil
-            statsUnavailable = false
+        if status != previous || manager !== previousManager { samples = TunnelSamples() }
+        let retryStop = intent.observe(from: previous, to: status, starting: failure.protectsStop(starting: starting))
+        let cause = failure.observe(from: previous, to: status, intent: intent)
+        if retryStop, let manager, stopTarget?.matches(manager, configurations: configurations) == true {
+            manager.connection.stopVPNTunnel()
         }
-        intent.observe(from: previous, to: status)
-        guard intent == .idle, status == .disconnected, !previous.permitsConfigurationChange,
-              let connection = manager?.connection else { return }
-        let generation = sessionID
+        guard let cause, configurationKnown, let generation = failure.id, let connection = manager?.connection else { return }
         Task {
-            var failure: Error?
-            do { try await connection.fetchLastDisconnectError() } catch { failure = error }
-            guard generation == sessionID, !stopRequested, status == .disconnected else { return }
-            if let message = Self.disconnectMessage(after: previous, failure: failure as NSError?) {
+            var reason: Error?
+            do { try await connection.fetchLastDisconnectError() } catch { reason = error }
+            guard generation == failure.id, !stopRequested, status == .disconnected, configurationKnown else { return }
+            if let message = Self.disconnectMessage(after: cause, failure: reason as NSError?) {
                 error = message
             }
         }
