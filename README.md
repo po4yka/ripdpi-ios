@@ -24,7 +24,15 @@ The current engine accepts a numeric IPv4 SOCKS5 server with UDP support, no aut
 
 Add a profile manually or import an HTTPS subscription. The app fetches it on import and manual refresh. It accepts one `socks5://IPv4:port#Name` link per line, a Base64 encoding of such a list, or a JSON object with only an `outbounds` array of sing-box SOCKS5 entries. A failed refresh preserves the previous profiles. The maximum response is 512 KiB and the library holds up to 1,000 profiles.
 
-The app encrypts profiles and subscription links with a device-only Keychain key. iOS retains the installed VPN configuration separately. Disconnect and remove it in Settings before editing or deleting its profile. The server check sends a SOCKS5 greeting to the selected endpoint on request. The share sheet exports network type, connection state and available counters and measurements without profile names, addresses or subscription links.
+The app encrypts profiles and subscription links with a device-only Keychain key. iOS retains the installed VPN configuration separately. Disconnect and remove it in Settings before editing or deleting its profile. A subscription can refresh while its profile is installed if the profile ID, server, port and DNS stay the same. A connection or reconnection from the app applies the current sleep setting.
+
+If iOS cannot read the VPN configuration, reload it in Settings. Remove duplicate or invalid entries individually. If the profile key is missing or the encrypted file is damaged, you can disconnect and remove the VPN configuration from the recovery screen. A confirmed reset permanently deletes the unreadable library. The app does not offer a reset when the key is temporarily unavailable or the file needs a newer app version.
+
+## Diagnostics and privacy
+
+The system VPN status indicates the state of the tunnel. It does not guarantee internet access. **Check server** sends a SOCKS5 greeting. **Check DNS through SOCKS5** also asks the proxy to connect to the configured DNS server on TCP port 53 and sends a root SOA query through its UDP relay. The results apply to that proxy and resolver. These checks do not test the system VPN route. The app discards results when the profile, session or network changes.
+
+Packet counters measure local transfers. Queue drops refer to the current worker. The share sheet exports network type, connection state and available counters and measurements without profile names, addresses or subscription links. Open Settings to read the privacy policy and license offline.
 
 ## Upstream materials
 
