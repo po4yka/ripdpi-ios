@@ -16,13 +16,13 @@ On a machine with a shared build gate, prefix each script with `build-gate --`. 
 
 The host uses `RipdpiConfiguration` to validate profiles. Only the packet tunnel extension links the Rust engine. CI checks the Apple dependency graph for security advisories and tests the release archive with a local SOCKS5 server. To run the archive tests after bootstrap, use `bash .build/RIPDPI/scripts/native/ios-test.sh`.
 
-Open `RIPDPI.xcodeproj`. The checked-in project builds without XcodeGen. To change targets or source membership, edit `project.yml` and regenerate with XcodeGen 2.49.1. For device builds set a unique `RIPDPI_BUNDLE_ID` and the same signing team for all three targets. Enable Packet Tunnel for the host and PacketTunnel. Register `group.<RIPDPI_BUNDLE_ID>.imports` for the host and ShareExtension only. Use the expanded base bundle ID in the group name. Update the three provisioning profiles before installation. The simulator supports the profile library, settings and diagnostics. It cannot verify a system VPN connection. For the device procedure, see [Device acceptance](DEVICE-ACCEPTANCE.md).
+Open `RIPDPI.xcodeproj`. The checked-in project builds without XcodeGen. To change targets or source membership, edit `project.yml` and regenerate with XcodeGen 2.49.1. For device builds set a unique `RIPDPI_BUNDLE_ID` and the same signing team for all three targets. Enable Packet Tunnel for the host and PacketTunnel. Register `group.<RIPDPI_BUNDLE_ID>.imports` for the host and ShareExtension only. Use the expanded base bundle ID in the group name. Enable Keychain Sharing for the host and PacketTunnel only. Keep each target's private group first and add `$(AppIdentifierPrefix)$(RIPDPI_BUNDLE_ID).sessions` second. Update the three provisioning profiles before installation. The simulator supports the profile library, settings and diagnostics. It cannot verify a system VPN connection. For the device procedure, see [Device acceptance](DEVICE-ACCEPTANCE.md).
 
 ## Profiles and data
 
 The current engine accepts a numeric IPv4 SOCKS5 server with UDP support, no authentication and a separate IPv4 DNS resolver. The UDP relay must use the SOCKS5 server address. It can use a different port. SOCKS5 does not encrypt traffic. Use a trusted server and network. The provider requests default IPv4 and IPv6 routes and excludes the proxy address.
 
-Add a profile manually or choose **Import profiles**. Enter a link, tap Paste, select a TXT, JSON or CONF file, scan a QR code or select a QR image. You can also share a link, text item or file to RIPDPI. Open the app within five minutes to review it. The share extension stores one pending item in a protected file excluded from backups. The next read consumes the file. The next read or write discards an expired item. The packet tunnel has no access to the import group.
+Add a profile manually or choose **Import profiles**. Enter a link, tap Paste, select a TXT, JSON or CONF file, scan a QR code or select a QR image. You can also share a link, text item or file to RIPDPI. Open the app within five minutes to review it. The share extension stores one pending item in a protected file excluded from backups. The next read consumes the file. The next read or write discards an expired item. The packet tunnel has no access to the import group. If the app stops while reading a shared item, share it again. The app does not replay a claimed item.
 
 For an HTTPS subscription, check the host before you tap **Download**. The server receives your network address and the full URL, including any token. The preview omits the path and query. Review changes before you tap **Save**. Cancel leaves the library unchanged. Neither action starts the VPN. Refresh is manual.
 
@@ -32,17 +32,29 @@ The app reads version 1 and unversioned libraries into memory. The first confirm
 
 The app encrypts profiles and subscription links with a device-only Keychain key. iOS retains the installed VPN configuration separately. Disconnect and remove it in Settings before editing or deleting its profile. A subscription can refresh while its profile is installed if the profile ID, server, port and DNS stay the same. A connection or reconnection from the app applies the current sleep setting.
 
+The app shows the profile installed in iOS separately from the next selection in RIPDPI. A selected profile does not replace a system configuration until the app saves it during connection. Only a connected configuration with a matching revision and endpoint has the **In use** label.
+
+The library key stays in the private host group. The session Keychain prototype stores a separate item bound to a profile ID, revision, endpoint, DNS address and random reference. Revocation invalidates the old reference. The reader is part of both targets. The current provider does not accept credentials. Its startup and message handlers belong to the pinned engine. A signed cross-process check remains necessary.
+
 If iOS cannot read the VPN configuration, reload it in Settings. Remove duplicate or invalid entries individually. If the profile key is missing or the encrypted file is damaged, you can disconnect and remove the VPN configuration from the recovery screen. A confirmed reset permanently deletes the unreadable library. The app does not offer a reset when the key is temporarily unavailable or the file needs a newer app version.
 
 ## Diagnostics and privacy
 
 The system VPN status indicates the state of the tunnel. It does not guarantee internet access. **Check server** sends a SOCKS5 greeting. **Check DNS through SOCKS5** also asks the proxy to connect to the configured DNS server on TCP port 53 and sends a root SOA query through its UDP relay. The results apply to that proxy and resolver. These checks do not test the system VPN route. The app discards results when the profile, session or network changes.
 
+**Resolve server address** uses the system resolver after you tap Resolve. It shows a candidate for a single IPv4 or IPv6 host route. It does not install a route or enable server names or IPv6 endpoints in the packet engine.
+
+**Check HTTPS response** downloads a user-selected test file only after confirmation. Use an HTTPS URL without credentials, query or fragment and a known UTF-8 response of 1 to 4,096 bytes. The check rejects redirects, partial responses and different content. It compares the body on this iPhone. A match does not identify the interface. The request can use the direct network if the VPN disconnects. The app discards the result when the network or session changes. These inputs and results are excluded from the shared report.
+
 **Current tunnel failures** shows the time, latest reason and total count for each category since the last engine start. UDP reasons include a denied association, a relay address mismatch, setup timeout, other setup errors and loss of the control connection. A path change can restart the worker and reset these values.
 
 The extension observes up to 128 outstanding single-question UDP requests to the configured IPv4 resolver on port 53. It sends no probes. It uses a short-lived question hash to match replies. A timeout means no matching reply was observed within five seconds of the last accepted write. A local UDP failure can also cause this symptom. The extension reports SERVFAIL and REFUSED only for unambiguous replies with no answer or authority records and at most one EDNS(0) OPT record. It does not inspect encrypted DNS.
 
 Packet counters measure local transfers. Queue drops refer to the current worker. The share sheet exports network type, connection state, available counters, measurements and fixed failure labels. It omits worker IDs, event times, profile names, addresses, DNS questions and subscription links. Open Settings to read the privacy policy and license offline.
+
+## Isolated Trojan checks
+
+After bootstrap, set `RIPDPI_IOS_SIMULATOR` to the test iPhone simulator UUID and run `scripts/verify-trojan.sh`. Use the build gate on a shared Mac. This separate check runs the pinned Rust tests, links the upstream proof for an unsigned device build and exercises TLS over loopback in the simulator. It also checks a wrong server name, a wrong password followed by a successful connection and eight independent open sessions. The proof does not run inside PacketTunnel. These checks do not verify UDP, DNS or system VPN routing.
 
 ## Upstream materials
 

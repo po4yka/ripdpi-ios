@@ -4,7 +4,7 @@ Use a controlled network, a test DNS resolver and an unauthenticated SOCKS5 serv
 
 ## Check the signed build
 
-1. Build Release for the iPhone with a unique base bundle ID and the same signing team for all three targets. Enable Packet Tunnel for the host and provider. Enable the imports App Group for the host and share extension only.
+1. Build Release for the iPhone with a unique base bundle ID and the same signing team for all three targets. Enable Packet Tunnel for the host and provider. Enable the imports App Group for the host and share extension only. Add the sessions Keychain group to the host and provider only. Each target must keep its private group first.
 2. Run `python3 scripts/verify-signed.py /path/to/RIPDPI.app` from this checkout. It checks the signatures, signed entitlements, identifiers, target platform, versions and engine revision. A pass does not prove that the device will accept the provisioning profiles.
 3. Install on the device. Record the model, OS build, app version and build number, engine revision and test network type. Omit device IDs, network names, hosts and queries. Mark each result as passed, failed or untested. Record the observed result for each failure.
 
@@ -16,6 +16,10 @@ Use a controlled network, a test DNS resolver and an unauthenticated SOCKS5 serv
 | Scan a QR code, deny camera access, use a photo, paste and open a file | All inputs show the same profile. Denial leaves the other methods available. No request or write occurs before confirmation. |
 | Share a link, a text item and a file, one at a time | Open RIPDPI. Check the preview, cancel and reopen. No item repeats. Check the App Group file protection while locked. A second item cannot overwrite an unexpired item. Expired data is discarded on the next access. |
 | Add and refresh a controlled HTTPS subscription | Confirm with server logs that no request precedes Download. Check host redaction, retry after failure, cancellation, duplicate warnings and removal previews. Save only after review. |
+| Select B while disconnected with A installed, then start A from iOS Settings | RIPDPI identifies A as active and B as the next selection in the app. During connection changes only the connected revision can show In use. |
+| Resolve server names on two networks, including an IPv6-only network with DNS64 | Verify CNAME handling, multiple answers, expiry and stale result removal. A diagnostic address must not change system routes. |
+| Download a controlled HTTPS response with and without VPN | Confirm the recipient and path at the server. Check a truncated response and a change of network during a transfer. Verify that the shared report contains no URL or body. |
+| Run the session Keychain tests with a device signature | Confirm the access group, binding, revocation and private library isolation. Before enabling credentials, test a real provider read while unlocked, locked and before first unlock. Current loopback tests cannot verify this. |
 | Clean install, deny VPN permission, retry and allow | No false connected state. The user can retry. |
 | Update from 0.1.2, reload preferences, handle duplicates | The selected profile survives. Resolve duplicate configurations before connect. |
 | Start in Settings, close the host, reopen, lock and unlock | Check both sleep settings. The displayed state agrees with Settings. Traffic follows the active tunnel while the host is closed. |
