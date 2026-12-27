@@ -24,7 +24,24 @@ The Release build connects to a SOCKS5 server with a DNS name or a numeric IPv4 
 
 Add a profile manually or choose **Import profiles**. Enter a link, tap Paste, select a TXT, JSON or CONF file, scan a QR code or select a QR image. You can also share a link, text item or file to RIPDPI. Open the app within five minutes to review it. The share extension stores one pending item in a protected file excluded from backups. The next read consumes the file. The next read or write discards an expired item. The packet tunnel has no access to the import group. If the app stops while reading a shared item, share it again. The app does not replay a claimed item.
 
-For an HTTPS subscription, check the host before you tap **Download**. The server receives your network address and the full URL, including any token. The preview omits the path and query. Review changes before you tap **Save**. Cancel leaves the library unchanged. Neither action starts the VPN. Refresh is manual.
+For an HTTPS subscription, check the host before you tap **Download**. The server receives your network address and the full URL, including any token. The preview omits the path and query. Review changes before you tap **Save**. Cancel leaves the library unchanged. Neither action starts the VPN. Refresh is manual by default.
+
+### Daily subscription refresh
+
+In **Profiles**, turn on **Refresh daily** for each trusted source and confirm the host.
+This lets the source change or remove profiles and rotate passwords without a preview.
+A refresh cannot start the VPN. Changes to an installed endpoint or its credentials
+require removal of the VPN configuration. A change from Trojan to SOCKS5 needs a
+manual review. An interrupted profile switch suspends automatic changes until recovery.
+
+RIPDPI checks for updates 24 hours after the last successful download and save.
+It checks when the app opens, while it is active and when iOS grants background time.
+iOS selects the time. The library and credentials must be accessible. If the app
+cannot schedule a background request, it still checks on the next open. A failed
+request leaves the saved profiles intact. The running app waits one hour before a
+retry. You can refresh manually at any time. Turn off **Refresh daily** to stop
+automatic requests for that source. Builds before 7 cannot read a subscription
+with daily refresh enabled.
 
 ### Server names
 

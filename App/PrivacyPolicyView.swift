@@ -11,8 +11,8 @@ struct PrivacyPolicyView: View {
             }
             Section("Network requests") {
                 Text("SOCKS5 does not encrypt traffic. The server can see destinations and unencrypted data. The DNS resolver receives domain queries. Use only services and networks you trust.")
-                Text("When you resolve a server name, iOS may send it to a DNS server. A manual HTTPS check sends the URL and your network address to the test server. The expected text stays on this iPhone.")
-                Text("When you import or refresh a subscription, the provider receives the request, including the URL and your network address. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy.")
+                Text("Before a VPN connection or a server check, iOS may send the server name to a DNS resolver. A manual HTTPS check sends the URL and your network address to the test server. The expected text stays on this iPhone.")
+                Text("When you import or refresh a subscription, the provider receives the URL and your network address. This includes daily requests if you enable automatic refresh. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy.")
             }
             Section("Diagnostics") {
                 Text("RIPDPI does not track you or send analytics to the developer. A report leaves the app only when you share it. It excludes addresses, profile names and subscription links.")

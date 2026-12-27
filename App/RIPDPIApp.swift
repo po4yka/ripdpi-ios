@@ -1,20 +1,77 @@
+import BackgroundTasks
 import Network
 import NetworkExtension
 import SwiftUI
 
 @main
 struct RIPDPIApp: App {
-    @State private var library = Library()
-    @State private var tunnel = TunnelController()
+    @UIApplicationDelegateAdaptor(RefreshDelegate.self) private var refresh
     @AppStorage("appearance") private var appearance = "system"
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environment(library)
-                .environment(tunnel)
+                .environment(refresh.library)
+                .environment(refresh.tunnel)
+                .environmentObject(refresh)
                 .preferredColorScheme(appearance == "system" ? nil : appearance == "dark" ? .dark : .light)
                 .tint(.accentColor)
+        }
+    }
+}
+
+@MainActor
+final class RefreshDelegate: NSObject, UIApplicationDelegate, ObservableObject {
+    let library = Library()
+    let tunnel = TunnelController()
+    @Published private(set) var schedulingFailed = false
+    private var registered = false
+
+    static var identifier: String { (Bundle.main.bundleIdentifier ?? "") + ".subscriptions" }
+
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.identifier, using: .main) { [weak self] task in
+            guard let self else { task.setTaskCompleted(success: false); return }
+            let work = Task { @MainActor in
+                let success = await self.run()
+                task.setTaskCompleted(success: success && !Task.isCancelled)
+            }
+            task.expirationHandler = { work.cancel() }
+        }
+        return true
+    }
+
+    static func request(for date: Date, now: Date = Date()) -> BGAppRefreshTaskRequest {
+        let request = BGAppRefreshTaskRequest(identifier: identifier)
+        request.earliestBeginDate = max(date, now.addingTimeInterval(15 * 60))
+        return request
+    }
+
+    func schedule(_ next: Date?) {
+        guard let next else {
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.identifier)
+            schedulingFailed = false
+            return
+        }
+        guard registered else { schedulingFailed = true; return }
+        do {
+            try BGTaskScheduler.shared.submit(Self.request(for: next))
+            schedulingFailed = false
+        } catch {
+            schedulingFailed = true
+        }
+    }
+
+    private func run() async -> Bool {
+        // Keep a retry if iOS ends this task before the encrypted library opens.
+        schedule(Date().addingTimeInterval(3600))
+        do {
+            try await library.ensureLoaded()
+            defer { schedule(library.nextAutoRefresh) }
+            return await library.refreshDueSubscriptions(tunnel: tunnel)
+        } catch {
+            return false
         }
     }
 }
@@ -41,11 +98,13 @@ extension TunnelController {
 }
 
 private struct RootView: View {
+    @EnvironmentObject private var refresh: RefreshDelegate
     @Environment(Library.self) private var library
     @Environment(TunnelController.self) private var tunnel
     @Environment(\.scenePhase) private var phase
     @State private var page = Page.home
     @State private var loaded = false
+    @State private var readyToRefresh = false
     @State private var loadError: String?
     @State private var confirmReset = false
     @State private var editor: Editor?
@@ -55,6 +114,11 @@ private struct RootView: View {
 
     private var currentProfile: Profile? {
         tunnel.active ? tunnel.activeProfile(in: library.profiles) : library.selected
+    }
+
+    private var refreshSources: [UUID] {
+        guard phase == .active, loaded, readyToRefresh, editor == nil, !inboxBusy else { return [] }
+        return library.subscriptions.filter(\.autoRefresh).map(\.id)
     }
 
     private var safeToReset: Bool {
@@ -105,6 +169,13 @@ private struct RootView: View {
         .alert("Cannot update profiles", isPresented: Binding(
             get: { fileError != nil }, set: { if !$0 { fileError = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(fileError ?? "") }
+        .onChange(of: library.nextAutoRefresh) {
+            if loaded { refresh.schedule(library.nextAutoRefresh) }
+        }
+        .onChange(of: phase) {
+            if phase != .active { readyToRefresh = false }
+            if phase == .background && loaded { refresh.schedule(library.nextAutoRefresh) }
+        }
         .onChange(of: currentProfile) { lastCheck = nil }
         .onChange(of: tunnel.sessionID) { lastCheck = nil }
         .task(id: phase) {
@@ -119,9 +190,25 @@ private struct RootView: View {
         }
         .task(id: phase) {
             guard phase == .active else { return }
-            if (!loaded || library.recoveryReason != nil) && !library.busy { await load() }
+            if !loaded || library.recoveryReason != nil { await load() }
             await tunnel.load()
             await checkInbox()
+            if !Task.isCancelled { readyToRefresh = true }
+        }
+        .task(id: refreshSources) {
+            guard !refreshSources.isEmpty else { return }
+            while !Task.isCancelled, let next = library.nextAutoRefresh {
+                let wait = min(next.timeIntervalSinceNow, 86400)
+                if wait > 0 {
+                    do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+                    continue
+                }
+                guard !Task.isCancelled, !refreshSources.isEmpty else { return }
+                await library.refreshDueSubscriptions(tunnel: tunnel)
+                if let retry = library.nextAutoRefresh, retry <= Date() {
+                    do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                }
+            }
         }
         .task(id: phase == .active ? tunnel.samplingSession : nil) {
             guard let session = tunnel.samplingSession else { return }
@@ -180,9 +267,10 @@ private struct RootView: View {
                 #if DEBUG
                 tunnel.forgetRecovery()
                 #endif
-            } else { try await library.load() }
+            } else { try await library.ensureLoaded() }
             loadError = nil
             loaded = true
+            refresh.schedule(library.nextAutoRefresh)
         } catch {
             loadError = error.localizedDescription
         }

@@ -36,6 +36,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ImportGroupIdentifier: group.$(RIPDPI_BUNDLE_ID).imports
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).subscriptions"]
         LibraryKeychainGroup: $(AppIdentifierPrefix)$(RIPDPI_BUNDLE_ID)
         SessionKeychainGroup: $(AppIdentifierPrefix)$(RIPDPI_BUNDLE_ID).sessions
         NSCameraUsageDescription: Scan a QR code to import profiles or a subscription.

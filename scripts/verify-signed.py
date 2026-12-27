@@ -34,6 +34,10 @@ def check(bundle, revision):
 
 
 def check_access(host_id, prefix, info, entitlements, *, tunnel, inbox):
+    host = tunnel and inbox
+    require(info.get("UIBackgroundModes", []) == (["fetch"] if host else []), "Unexpected background mode")
+    require(info.get("BGTaskSchedulerPermittedIdentifiers", []) == (
+        [host_id + ".subscriptions"] if host else []), "Incorrect subscription task identifier")
     group = f"group.{host_id}.imports"
     session = f"{prefix}.{host_id}.sessions"
     private = f"{prefix}.{info['CFBundleIdentifier']}"

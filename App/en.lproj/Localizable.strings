@@ -10,6 +10,9 @@
 "Appearance" = "Appearance";
 "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile." = "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile.";
 "Authentication rejected" = "Authentication rejected";
+"Automatic refresh failed. Refresh manually to review changes." = "Automatic refresh failed. Refresh manually to review changes.";
+"Background refresh is unavailable. Open RIPDPI to refresh." = "Background refresh is unavailable. Open RIPDPI to refresh.";
+"Before a VPN connection or a server check, iOS may send the server name to a DNS resolver. A manual HTTPS check sends the URL and your network address to the test server. The expected text stays on this iPhone." = "Before a VPN connection or a server check, iOS may send the server name to a DNS resolver. A manual HTTPS check sends the URL and your network address to the test server. The expected text stays on this iPhone.";
 "Build" = "Build";
 "Camera unavailable. Check camera access in Settings, choose a photo or file, or paste a link." = "Camera unavailable. Check camera access in Settings, choose a photo or file, or paste a link.";
 "Cancel" = "Cancel";
@@ -76,6 +79,7 @@
 "Each count includes all failures of that type since the last tunnel restart. Only the latest reason is shown. A missing DNS reply does not identify the cause." = "Each count includes all failures of that type since the last tunnel restart. Only the latest reason is shown. A missing DNS reply does not identify the cause.";
 "Edit input" = "Edit input";
 "Edit profile" = "Edit profile";
+"Enable daily refresh" = "Enable daily refresh";
 "Engine revision" = "Engine revision";
 "Engine stop failures" = "Engine stop failures";
 "Enter a name of up to 80 characters." = "Enter a name of up to 80 characters.";
@@ -102,6 +106,7 @@
 "Invalid reply" = "Invalid reply";
 "Last check" = "Last check";
 "Last server check" = "Last server check";
+"Last update: %@" = "Last update: %@";
 "Leave the TLS server name blank to use the server’s domain name." = "Leave the TLS server name blank to use the server’s domain name.";
 "Library unavailable" = "Library unavailable";
 "Licenses" = "Licenses";
@@ -144,11 +149,15 @@
 "Privacy policy" = "Privacy policy";
 "Profile" = "Profile";
 "Profile or subscription link" = "Profile or subscription link";
+"Profiles stay on this iPhone. The proxy sees traffic destinations. The DNS server sees domain names. Daily subscription refresh is optional." = "Profiles stay on this iPhone. The proxy sees traffic destinations. The DNS server sees domain names. Daily subscription refresh is optional.";
 "Profiles" = "Profiles";
 "Profiles and subscription URLs are encrypted on this device. iOS stores the installed VPN configuration separately." = "Profiles and subscription URLs are encrypted on this device. iOS stores the installed VPN configuration separately.";
-"Profiles stay on this iPhone. The proxy sees traffic destinations. The DNS server sees domain names. Subscriptions are downloaded only after confirmation." = "Profiles stay on this iPhone. The proxy sees traffic destinations. The DNS server sees domain names. Subscriptions are downloaded only after confirmation.";
 "QR codes are read on this iPhone. Shared items wait in a protected file for up to five minutes. RIPDPI removes the file when it reads the item or finds that it has expired. The VPN extension cannot read it." = "QR codes are read on this iPhone. Shared items wait in a protected file for up to five minutes. RIPDPI removes the file when it reads the item or finds that it has expired. The VPN extension cannot read it.";
 "Queue drops since restart" = "Queue drops since restart";
+"Refresh daily" = "Refresh daily";
+"Refresh this subscription daily?" = "Refresh this subscription daily?";
+"Refreshing…" = "Refreshing…";
+"RIPDPI will contact %@ and apply profile and password changes without asking each time. This can remove profiles. It will not start the VPN." = "RIPDPI will contact %@ and apply profile and password changes without asking each time. This can remove profiles. It will not start the VPN.";
 "RIPDPI" = "RIPDPI";
 "RIPDPI does not track you or send analytics to the developer. A report leaves the app only when you share it. It excludes addresses, profile names and subscription links." = "RIPDPI does not track you or send analytics to the developer. A report leaves the app only when you share it. It excludes addresses, profile names and subscription links.";
 "RIPDPI encrypts profiles and subscription URLs with a key that stays on this iPhone. The library is excluded from backups. iOS stores the installed VPN configuration separately." = "RIPDPI encrypts profiles and subscription URLs with a key that stays on this iPhone. The library is excluded from backups. iOS stores the installed VPN configuration separately.";
@@ -272,8 +281,7 @@
 "VPN status does not confirm that the server can forward traffic." = "VPN status does not confirm that the server can forward traffic.";
 "Version" = "Version";
 "Wait for the VPN settings to finish updating." = "Wait for the VPN settings to finish updating.";
-"When you import or refresh a subscription, the provider receives the request, including the URL and your network address. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy." = "When you import or refresh a subscription, the provider receives the request, including the URL and your network address. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy.";
-"When you resolve a server name, iOS may send it to a DNS server. A manual HTTPS check sends the URL and your network address to the test server. The expected text stays on this iPhone." = "When you resolve a server name, iOS may send it to a DNS server. A manual HTTPS check sends the URL and your network address to the test server. The expected text stays on this iPhone.";
+"When you import or refresh a subscription, the provider receives the URL and your network address. This includes daily requests if you enable automatic refresh. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy." = "When you import or refresh a subscription, the provider receives the URL and your network address. This includes daily requests if you enable automatic refresh. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy.";
 "Wi-Fi" = "Wi-Fi";
 "Your saved profiles and subscriptions will remain on this device." = "Your saved profiles and subscriptions will remain on this device.";
 "iOS has a different version" = "iOS has a different version";

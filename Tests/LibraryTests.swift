@@ -600,3 +600,15 @@ final class LibraryTests: XCTestCase {
         }
     }
 }
+
+extension LibraryTests {
+    @MainActor func testBackgroundRefreshUsesHostIdentifierAndDefersOverdueRequests() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let request = RefreshDelegate.request(for: now.addingTimeInterval(-60), now: now)
+        let allowed = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])
+        XCTAssertEqual(allowed, [request.identifier])
+        XCTAssertEqual(request.earliestBeginDate, now.addingTimeInterval(900))
+        let later = now.addingTimeInterval(86400)
+        XCTAssertEqual(RefreshDelegate.request(for: later, now: now).earliestBeginDate, later)
+    }
+}

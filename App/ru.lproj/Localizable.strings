@@ -10,6 +10,9 @@
 "Appearance" = "Оформление";
 "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile." = "Для новых профилей и подписок. Если оставить поле пустым, DNS нужно будет указывать для каждого профиля.";
 "Authentication rejected" = "Сервер отклонил авторизацию";
+"Automatic refresh failed. Refresh manually to review changes." = "Не удалось обновить подписку автоматически. Обновите вручную, чтобы проверить изменения.";
+"Background refresh is unavailable. Open RIPDPI to refresh." = "Фоновое обновление недоступно. Откройте RIPDPI, чтобы обновить подписку.";
+"Before a VPN connection or a server check, iOS may send the server name to a DNS resolver. A manual HTTPS check sends the URL and your network address to the test server. The expected text stays on this iPhone." = "Перед подключением VPN или проверкой сервера iOS может отправить имя сервера DNS-резолверу. При ручной проверке HTTPS тестовый сервер получает URL и ваш сетевой адрес. Ожидаемый текст остаётся на этом iPhone.";
 "Build" = "Сборка";
 "Camera unavailable. Check camera access in Settings, choose a photo or file, or paste a link." = "Камера недоступна. Проверьте доступ в Настройках, выберите фото или файл либо вставьте ссылку.";
 "Cancel" = "Отмена";
@@ -76,6 +79,7 @@
 "Each count includes all failures of that type since the last tunnel restart. Only the latest reason is shown. A missing DNS reply does not identify the cause." = "Счётчики учитывают все сбои UDP и DNS с последнего перезапуска туннеля. Для каждого показана последняя причина. Отсутствие ответа DNS само по себе не указывает на причину сбоя.";
 "Edit input" = "Изменить данные";
 "Edit profile" = "Изменить профиль";
+"Enable daily refresh" = "Включить ежедневное обновление";
 "Engine revision" = "Ревизия движка";
 "Engine stop failures" = "Ошибки остановки движка";
 "Enter a name of up to 80 characters." = "Введите название длиной до 80 символов.";
@@ -102,6 +106,7 @@
 "Invalid reply" = "Некорректный ответ";
 "Last check" = "Последняя проверка";
 "Last server check" = "Последняя проверка сервера";
+"Last update: %@" = "Последнее обновление: %@";
 "Leave the TLS server name blank to use the server’s domain name." = "Оставьте имя TLS пустым, чтобы использовать доменное имя сервера.";
 "Library unavailable" = "Профили недоступны";
 "Licenses" = "Лицензии";
@@ -144,11 +149,15 @@
 "Privacy policy" = "Политика конфиденциальности";
 "Profile" = "Профиль";
 "Profile or subscription link" = "Ссылка на профиль или подписку";
+"Profiles stay on this iPhone. The proxy sees traffic destinations. The DNS server sees domain names. Daily subscription refresh is optional." = "Профили остаются на этом iPhone. Прокси видит адреса назначения, а DNS-сервер — доменные имена. Ежедневное обновление подписок можно включить отдельно.";
 "Profiles" = "Профили";
 "Profiles and subscription URLs are encrypted on this device. iOS stores the installed VPN configuration separately." = "Профили и ссылки подписок хранятся на устройстве в зашифрованном виде. Установленную конфигурацию VPN система iOS хранит отдельно.";
-"Profiles stay on this iPhone. The proxy sees traffic destinations. The DNS server sees domain names. Subscriptions are downloaded only after confirmation." = "Профили хранятся на этом iPhone. Прокси видит адреса назначения, а DNS-сервер — доменные имена. Подписки загружаются только после подтверждения.";
 "QR codes are read on this iPhone. Shared items wait in a protected file for up to five minutes. RIPDPI removes the file when it reads the item or finds that it has expired. The VPN extension cannot read it." = "Распознавание QR-кодов происходит на этом iPhone. Данные из меню «Поделиться» доступны для импорта пять минут. RIPDPI удаляет защищённый файл при чтении или обнаружении просроченных данных. Расширение VPN не имеет доступа к файлу.";
 "Queue drops since restart" = "Потери в очереди с момента запуска";
+"Refresh daily" = "Обновлять ежедневно";
+"Refresh this subscription daily?" = "Обновлять эту подписку ежедневно?";
+"Refreshing…" = "Обновление…";
+"RIPDPI will contact %@ and apply profile and password changes without asking each time. This can remove profiles. It will not start the VPN." = "RIPDPI будет обращаться к %@, менять профили и пароли без повторного подтверждения. Некоторые профили могут быть удалены. VPN не запустится.";
 "RIPDPI" = "RIPDPI";
 "RIPDPI does not track you or send analytics to the developer. A report leaves the app only when you share it. It excludes addresses, profile names and subscription links." = "RIPDPI не отслеживает ваши действия и не отправляет аналитику разработчику. Только вы решаете, с кем поделиться отчётом. В нём нет адресов, имён профилей и ссылок подписок.";
 "RIPDPI encrypts profiles and subscription URLs with a key that stays on this iPhone. The library is excluded from backups. iOS stores the installed VPN configuration separately." = "RIPDPI шифрует профили и ссылки подписок ключом, который остаётся на этом iPhone. Библиотека не попадает в резервные копии. Установленную конфигурацию VPN система iOS хранит отдельно.";
@@ -272,8 +281,7 @@
 "VPN status does not confirm that the server can forward traffic." = "Статус VPN не гарантирует, что сервер передаёт трафик.";
 "Version" = "Версия";
 "Wait for the VPN settings to finish updating." = "Дождитесь завершения обновления настроек VPN.";
-"When you import or refresh a subscription, the provider receives the request, including the URL and your network address. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy." = "При импорте или обновлении подписки провайдер получает запрос со ссылкой и вашим сетевым адресом. Проверка сервера обращается к выбранному прокси. Отдельная проверка DNS также обращается через прокси к указанному DNS-серверу.";
-"When you resolve a server name, iOS may send it to a DNS server. A manual HTTPS check sends the URL and your network address to the test server. The expected text stays on this iPhone." = "При определении адреса сервера iOS может передать его имя DNS-серверу. При ручной проверке HTTPS сервер проверки получает URL и ваш сетевой адрес. Ожидаемый текст остаётся на этом iPhone.";
+"When you import or refresh a subscription, the provider receives the URL and your network address. This includes daily requests if you enable automatic refresh. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy." = "При импорте или обновлении подписки поставщик получает URL и ваш сетевой адрес. Это относится и к ежедневным запросам, если включено автообновление. Проверка сервера обращается к выбранному прокси. Дополнительная проверка DNS тестирует выбранный резолвер через прокси.";
 "Wi-Fi" = "Wi-Fi";
 "Your saved profiles and subscriptions will remain on this device." = "Сохранённые профили и подписки останутся на устройстве.";
 "iOS has a different version" = "В iOS установлена другая версия";

@@ -169,7 +169,7 @@ struct HomeView: View {
                           tunnel.busy || library.busy || library.isRefreshing(profile))
         } else if library.profiles.isEmpty {
             VStack(spacing: 10) {
-                Text("Profiles stay on this iPhone. The proxy sees traffic destinations. The DNS server sees domain names. Subscriptions are downloaded only after confirmation.")
+                Text("Profiles stay on this iPhone. The proxy sees traffic destinations. The DNS server sees domain names. Daily subscription refresh is optional.")
                     .font(.footnote).foregroundStyle(.secondary)
                 primary("Import profiles") { editor = .intake(nil) }
                     .accessibilityIdentifier("importProfiles")

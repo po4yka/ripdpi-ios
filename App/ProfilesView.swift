@@ -2,12 +2,14 @@ import NetworkExtension
 import SwiftUI
 
 struct ProfilesView: View {
+    @EnvironmentObject private var refresh: RefreshDelegate
     @Environment(Library.self) private var library
     @Environment(TunnelController.self) private var tunnel
     @Binding var editor: Editor?
     @State private var search = ""
     @State private var error: String?
     @State private var deletion: Deletion?
+    @State private var enableRefresh: Subscription?
 
     private enum Deletion {
         case profile(Profile)
@@ -36,6 +38,14 @@ struct ProfilesView: View {
                     if search.isEmpty || !visible.isEmpty {
                         Section {
                             rows(visible)
+                            Toggle("Refresh daily", isOn: Binding(
+                                get: { source.autoRefresh },
+                                set: { enabled in
+                                    if enabled { enableRefresh = source }
+                                    else { setRefresh(false, source) }
+                                }))
+                                .disabled(library.busy)
+                                .accessibilityIdentifier("dailyRefresh")
                             HStack {
                                 Button("Refresh", systemImage: "arrow.clockwise") { editor = .refresh(source) }
                                 Spacer()
@@ -44,11 +54,22 @@ struct ProfilesView: View {
                                 }.labelStyle(.iconOnly)
                             }
                             .buttonStyle(.borderless)
-                            .disabled(library.busy)
+                            .disabled(library.busy || library.isRefreshing(source))
                         } header: {
                             Text(source.name).textCase(nil)
                         } footer: {
-                            Text(source.updatedAt, style: .relative)
+                            VStack(alignment: .leading, spacing: 4) {
+                                if library.isRefreshing(source) {
+                                    Text("Refreshing…")
+                                } else if library.autoRefreshFailures.contains(source.id) {
+                                    Text("Automatic refresh failed. Refresh manually to review changes.")
+                                        .foregroundStyle(.orange)
+                                }
+                                if source.autoRefresh && refresh.schedulingFailed {
+                                    Text("Background refresh is unavailable. Open RIPDPI to refresh.")
+                                }
+                                Text("Last update: \(source.updatedAt.formatted(date: .abbreviated, time: .shortened))")
+                            }
                         }
                     }
                 }
@@ -68,6 +89,14 @@ struct ProfilesView: View {
         )) {
             Button("OK", role: .cancel) {}
         } message: { Text(error ?? "") }
+        .confirmationDialog("Refresh this subscription daily?", isPresented: Binding(
+            get: { enableRefresh != nil }, set: { if !$0 { enableRefresh = nil } }
+        ), titleVisibility: .visible, presenting: enableRefresh) { source in
+            Button("Enable daily refresh") { setRefresh(true, source) }
+            Button("Cancel", role: .cancel) {}
+        } message: { source in
+            Text("RIPDPI will contact \(source.host) and apply profile and password changes without asking each time. This can remove profiles. It will not start the VPN.")
+        }
         .confirmationDialog("Delete from this iPhone?", isPresented: Binding(
             get: { deletion != nil }, set: { if !$0 { deletion = nil } }
         ), titleVisibility: .visible, presenting: deletion) { item in
@@ -144,6 +173,13 @@ struct ProfilesView: View {
                     Button("Delete", role: .destructive) { deletion = .profile(profile) }
                 }
             }
+        }
+    }
+
+    private func setRefresh(_ enabled: Bool, _ source: Subscription) {
+        Task { @MainActor in
+            do { try await library.setAutoRefresh(enabled, for: source.id) }
+            catch { self.error = error.localizedDescription }
         }
     }
 
