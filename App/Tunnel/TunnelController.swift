@@ -172,10 +172,10 @@ final class TunnelController {
     private var stopRequested: Bool { intent == .stop }
     var connecting: Bool { intent == .connect }
     #if DEBUG
-    private let switchJournal = ProfileSwitch.Journal()
+    private let switchJournal: ProfileSwitch.Journal
     private var switchTask: Task<ProfileSwitch.Outcome, Never>?
     private(set) var switchResult: ProfileSwitch.Outcome?
-    private(set) var pendingRecovery = ProfileSwitch.Journal().pending
+    private(set) var pendingRecovery: Bool
     var switching: Bool { switchTask != nil }
     var reconnecting: Bool { intent == .reconnect || switching }
     #else
@@ -185,7 +185,20 @@ final class TunnelController {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     private let loadManagers: (@MainActor () async throws -> [NETunnelProviderManager])?
 
-    init(loadManagers: (@MainActor () async throws -> [NETunnelProviderManager])? = nil) {
+    var defersSubscriptionRefresh: Bool {
+        #if DEBUG
+        busy || switching || pendingRecovery
+        #else
+        busy
+        #endif
+    }
+
+    init(recoveryDirectory: URL? = nil, loadManagers: (@MainActor () async throws -> [NETunnelProviderManager])? = nil) {
+        #if DEBUG
+        let journal = recoveryDirectory.map { ProfileSwitch.Journal(directory: $0) } ?? ProfileSwitch.Journal()
+        switchJournal = journal
+        pendingRecovery = journal.pending
+        #endif
         self.loadManagers = loadManagers
         configurationKnown = !supported && loadManagers == nil
         guard supported, loadManagers == nil else { return }

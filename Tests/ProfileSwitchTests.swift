@@ -112,6 +112,16 @@ final class ProfileSwitchTests: XCTestCase {
         XCTAssertFalse(journal.pending)
     }
 
+    @MainActor func testInterruptedSwitchDefersDailyRefreshUntilRecoveryIsCleared() throws {
+        try journal.save(plan())
+        let controller = TunnelController(recoveryDirectory: journal.directory) { [] }
+        XCTAssertTrue(controller.pendingRecovery)
+        XCTAssertTrue(controller.defersSubscriptionRefresh)
+        controller.forgetRecovery()
+        XCTAssertFalse(controller.defersSubscriptionRefresh)
+        XCTAssertFalse(journal.pending)
+    }
+
     func testRecoveryRejectsAChangedTrojanCredentialEvenWithTheSameRevision() throws {
         var candidate = b
         candidate.transport = .trojan

@@ -278,6 +278,224 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(library.subscriptions.isEmpty)
     }
 
+    @MainActor func testSceneAndBackgroundLaunchCanOpenTheLibraryTogether() async throws {
+        let writer = Library(store: store) { [feed] _ in Data(feed.utf8) }
+        try await writer.load()
+        try await writer.addSubscription(name: "Set", url: address, dns: dns)
+        let id = try XCTUnwrap(writer.subscriptions.first?.id)
+        try await writer.setAutoRefresh(true, for: id)
+        let library = Library(store: store)
+        let scene = Task { @MainActor in try await library.load() }
+        let background = Task { @MainActor in try await library.ensureLoaded() }
+        try await scene.value
+        try await background.value
+        XCTAssertFalse(library.busy)
+        XCTAssertEqual(library.profiles, writer.profiles)
+        XCTAssertEqual(library.nextAutoRefresh, writer.nextAutoRefresh)
+    }
+
+    @MainActor func testInvalidAutomaticRefreshConsentNeverAuthorizesARequest() async throws {
+        let library = Library(store: store) { [feed] _ in Data(feed.utf8) }
+        try await library.load()
+        try await library.addSubscription(name: "Set", url: address, dns: dns)
+        let snapshot = try await store.read().0
+        let encoded = try JSONEncoder().encode(snapshot)
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        var sources = try XCTUnwrap(root["subscriptions"] as? [[String: Any]])
+        for value: Any in [1, "true", NSNull()] {
+            sources[0]["dailyRefresh"] = value
+            root["subscriptions"] = sources
+            let data = try JSONSerialization.data(withJSONObject: root)
+            XCTAssertThrowsError(try LibrarySnapshot.decode(data))
+        }
+    }
+
+    @MainActor func testDailyRefreshRequiresPerSourceConsentAndUsesTheLastSuccessfulUpdate() async throws {
+        var time = Date(timeIntervalSinceReferenceDate: 10_000)
+        var paths: [String] = []
+        let library = Library(store: store, now: { time }) { [feed] url in
+            paths.append(url.path)
+            return Data(feed.utf8)
+        }
+        try await library.ensureLoaded()
+        try await library.addSubscription(name: "First", url: address, dns: dns)
+        try await library.addSubscription(name: "Second", url: "https://example.org/other", dns: dns)
+        let source = try XCTUnwrap(library.subscriptions.first)
+        let selected = try XCTUnwrap(library.selected)
+        XCTAssertFalse(source.autoRefresh)
+        XCTAssertNil(library.nextAutoRefresh)
+        try await library.setAutoRefresh(true, for: source.id)
+        let next = Library(store: store, now: { time }) { url in
+            paths.append(url.path)
+            return Data("socks5://192.0.2.10:1080#Renamed".utf8)
+        }
+        try await next.ensureLoaded()
+        XCTAssertEqual(next.subscriptions.map(\.autoRefresh), [true, false])
+        XCTAssertEqual(next.nextAutoRefresh, time.addingTimeInterval(86_400))
+        let tunnel = TunnelController { [] }
+        time.addTimeInterval(86_399)
+        await next.refreshDueSubscriptions(tunnel: tunnel)
+        XCTAssertEqual(paths, ["/feed", "/other"])
+        time.addTimeInterval(1)
+        let success = await next.refreshDueSubscriptions(tunnel: tunnel)
+        XCTAssertTrue(success)
+        XCTAssertEqual(next.selectedID, selected.id)
+        XCTAssertEqual(next.selected?.name, "Renamed")
+        XCTAssertEqual(next.subscriptions.first?.updatedAt, time)
+        XCTAssertEqual(next.profiles.count, 3)
+        await next.refreshDueSubscriptions(tunnel: tunnel)
+        XCTAssertEqual(paths, ["/feed", "/other", "/feed"])
+        time.addTimeInterval(300)
+        try await next.refresh(source.id, changeError: tunnel.changeError(for:replacingWith:))
+        XCTAssertEqual(next.nextAutoRefresh, time.addingTimeInterval(86_400))
+        try await next.setAutoRefresh(false, for: source.id)
+        try await library.load()
+        XCTAssertNil(library.nextAutoRefresh)
+        XCTAssertEqual(library.subscriptions.map(\.autoRefresh), [false, false])
+        XCTAssertNil(try Data(contentsOf: store.file).range(of: Data("private-test-token".utf8)))
+    }
+
+    @MainActor func testBusyVPNDefersRefreshWithoutRecordingADownloadFailure() async throws {
+        var time = Date()
+        var reads = 0
+        let library = Library(store: store, now: { time }) { [feed] _ in
+            reads += 1
+            return Data(feed.utf8)
+        }
+        try await library.load()
+        try await library.addSubscription(name: "Proxy", url: address, dns: dns)
+        try await library.setAutoRefresh(true, for: XCTUnwrap(library.subscriptions.first?.id))
+        time.addTimeInterval(86_400)
+        var loading = true
+        var tunnel: TunnelController!
+        tunnel = TunnelController {
+            if loading {
+                loading = false
+                let result = await library.refreshDueSubscriptions(tunnel: tunnel)
+                XCTAssertFalse(result)
+                XCTAssertTrue(library.autoRefreshFailures.isEmpty)
+                XCTAssertEqual(library.nextAutoRefresh, time)
+            }
+            return []
+        }
+        defer { tunnel = nil }
+        await tunnel.load()
+        XCTAssertFalse(loading)
+        XCTAssertEqual(reads, 1)
+        let result = await library.refreshDueSubscriptions(tunnel: tunnel)
+        XCTAssertTrue(result)
+        XCTAssertEqual(reads, 2)
+    }
+
+    @MainActor func testAutomaticRefreshChecksVPNBeforeDownloadAndAgainBeforeReplacingProfiles() async throws {
+        var time = Date()
+        var downloads = 0
+        let library = Library(store: store, now: { time }) { [feed] _ in
+            downloads += 1
+            return Data((downloads == 1 ? feed : "socks5://192.0.2.7:3128").utf8)
+        }
+        try await library.load()
+        try await library.addSubscription(name: "Set", url: address, dns: dns)
+        let profile = try XCTUnwrap(library.selected)
+        let id = try XCTUnwrap(profile.subscriptionID)
+        try await library.setAutoRefresh(true, for: id)
+        let original = try Data(contentsOf: store.file)
+        let manager = NETunnelProviderManager()
+        manager.protocolConfiguration = try InstalledTunnel.configuration(for: profile, disconnectOnSleep: false)
+        var reads = 0
+        let tunnel = TunnelController {
+            reads += 1
+            if reads == 1 { throw LibraryError.storage }
+            return reads == 2 ? [] : [manager]
+        }
+        time.addTimeInterval(86_400)
+        let unavailable = await library.refreshDueSubscriptions(tunnel: tunnel)
+        XCTAssertFalse(unavailable)
+        XCTAssertEqual(downloads, 1)
+        XCTAssertEqual(library.autoRefreshFailures, [id])
+        XCTAssertEqual(library.nextAutoRefresh, time.addingTimeInterval(3_600))
+        time.addTimeInterval(3_600)
+        let installed = await library.refreshDueSubscriptions(tunnel: tunnel)
+        XCTAssertFalse(installed)
+        XCTAssertEqual(downloads, 2)
+        XCTAssertEqual(reads, 3)
+        XCTAssertEqual(library.selected, profile)
+        XCTAssertEqual(try Data(contentsOf: store.file), original)
+    }
+
+    @MainActor func testFailedAutomaticRefreshDoesNotStarveAnotherFeedOrRetryImmediately() async throws {
+        var time = Date()
+        var broken = false
+        var requests = 0
+        let library = Library(store: store, now: { time }) { [feed] url in
+            requests += 1
+            if broken && url.path == "/feed" { return Data("invalid".utf8) }
+            return Data(feed.utf8)
+        }
+        try await library.load()
+        try await library.addSubscription(name: "First", url: address, dns: dns)
+        try await library.addSubscription(name: "Second", url: "https://example.org/other", dns: dns)
+        for source in library.subscriptions { try await library.setAutoRefresh(true, for: source.id) }
+        let first = try XCTUnwrap(library.subscriptions.first)
+        let tunnel = TunnelController { [] }
+        broken = true
+        time.addTimeInterval(86_400)
+        let success = await library.refreshDueSubscriptions(tunnel: tunnel)
+        XCTAssertFalse(success)
+        XCTAssertEqual(library.subscriptions.map(\.updatedAt), [first.updatedAt, time])
+        XCTAssertEqual(library.autoRefreshFailures, [first.id])
+        time.addTimeInterval(3_599)
+        await library.refreshDueSubscriptions(tunnel: tunnel)
+        XCTAssertEqual(requests, 4)
+        broken = false
+        time.addTimeInterval(1)
+        let recovered = await library.refreshDueSubscriptions(tunnel: tunnel)
+        XCTAssertTrue(recovered)
+        XCTAssertEqual(requests, 5)
+        XCTAssertTrue(library.autoRefreshFailures.isEmpty)
+        XCTAssertEqual(library.subscriptions.first?.updatedAt, time)
+    }
+
+    @MainActor func testRevokingConsentAndCancellingDuringDownloadPreventAutomaticCommit() async throws {
+        var time = Date()
+        let tunnel = TunnelController { [] }
+        var downloads = 0
+        weak var current: Library?
+        var task: Task<Bool, Never>?
+        let library = Library(store: store, now: { time }) { [feed] _ in
+            downloads += 1
+            if downloads == 1 { return Data(feed.utf8) }
+            let active = try XCTUnwrap(current)
+            let source = try XCTUnwrap(active.subscriptions.first)
+            XCTAssertTrue(active.isRefreshing(source))
+            let duplicate = await active.refreshDueSubscriptions(tunnel: tunnel)
+            XCTAssertFalse(duplicate)
+            if downloads == 2 { try await active.setAutoRefresh(false, for: source.id) }
+            else { task?.cancel() }
+            return Data("socks5://192.0.2.7:3128".utf8)
+        }
+        current = library
+        try await library.load()
+        try await library.addSubscription(name: "Set", url: address, dns: dns)
+        let original = library.profiles
+        let source = try XCTUnwrap(library.subscriptions.first)
+        try await library.setAutoRefresh(true, for: source.id)
+        time.addTimeInterval(86_400)
+        await library.refreshDueSubscriptions(tunnel: tunnel)
+        XCTAssertNil(library.nextAutoRefresh)
+        XCTAssertEqual(library.profiles, original)
+        try await library.setAutoRefresh(true, for: source.id)
+        let saved = try Data(contentsOf: store.file)
+        task = Task { @MainActor in await library.refreshDueSubscriptions(tunnel: tunnel) }
+        let result = await task?.value
+        XCTAssertEqual(result, false)
+        XCTAssertEqual(downloads, 3)
+        XCTAssertEqual(try Data(contentsOf: store.file), saved)
+        XCTAssertFalse(library.isRefreshing(source))
+        XCTAssertTrue(library.autoRefreshFailures.isEmpty)
+        XCTAssertEqual(library.profiles, original)
+    }
+
     func testExactSubscriptionLimits() async throws {
         var bytes = Data(feed.utf8)
         bytes.append(Data(repeating: 32, count: SubscriptionFeed.byteLimit - bytes.count))

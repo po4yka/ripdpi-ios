@@ -707,3 +707,52 @@ extension ProfileSecretStoreTests {
         XCTAssertNil(library.selected?.secretReference)
     }
 }
+
+extension ProfileSecretStoreTests {
+    @MainActor
+    func testAutomaticRefreshRotatesTrojanKeysButRequiresReviewForADowngrade() async throws {
+        let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
+        let disk = LibraryStore(directory: directory, account: probe.uuidString)
+        defer {
+            SecItemDelete(disk.keyQuery as CFDictionary)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        var time = Date()
+        let address = "192.0.2.8:443"
+        var body = "trojan://\(UUID().uuidString)@\(address)?sni=first.example"
+        let library = Library(store: disk, sessions: reader, now: { time }) { _ in Data(body.utf8) }
+        try await library.load()
+        try await library.addSubscription(name: "Feed", url: "https://example.org/set", dns: profile.dns)
+        let first = try XCTUnwrap(library.selected)
+        let source = try XCTUnwrap(first.subscriptionID)
+        let initial = try store.binding(for: first)
+        try await library.setAutoRefresh(true, for: source)
+        let tunnel = TunnelController { [] }
+        body = "trojan://\(UUID().uuidString)@\(address)?sni=second.example"
+        time.addTimeInterval(86_400)
+        let success = await library.refreshDueSubscriptions(tunnel: tunnel)
+        XCTAssertTrue(success)
+        let second = try XCTUnwrap(library.selected)
+        let rotated = try store.binding(for: second)
+        XCTAssertEqual(second.id, first.id)
+        XCTAssertEqual(second.revision, first.revision + 1)
+        XCTAssertThrowsError(try reader.read(initial))
+        XCTAssertEqual(try TrojanSecret.resolve(rotated, using: reader).serverName, "second.example")
+        let saved = try Data(contentsOf: disk.file)
+        for endpoint in [address, "192.0.2.9:1080"] {
+            body = "socks5://\(endpoint)"
+            time.addTimeInterval(86_400)
+            let accepted = await library.refreshDueSubscriptions(tunnel: tunnel)
+            XCTAssertFalse(accepted)
+            XCTAssertEqual(library.autoRefreshFailures, [source])
+            XCTAssertEqual(library.selected, second)
+            XCTAssertEqual(try Data(contentsOf: disk.file), saved)
+            XCTAssertNoThrow(try reader.read(rotated))
+        }
+        let manual = try await library.previewRefresh(source, changeError: tunnel.changeError(for:replacingWith:))
+        try await library.apply(manual, changeError: tunnel.changeError(for:replacingWith:))
+        XCTAssertTrue(library.autoRefreshFailures.isEmpty)
+        XCTAssertNil(library.selectedID)
+        XCTAssertThrowsError(try reader.read(rotated))
+    }
+}

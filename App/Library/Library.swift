@@ -103,6 +103,8 @@ struct Subscription: Identifiable, Codable, Equatable {
     var updatedAt: Date
     fileprivate let url: URL
     fileprivate let dns: String
+    fileprivate var dailyRefresh: Bool?
+    var autoRefresh: Bool { dailyRefresh == true }
     var host: String { ProfileImport.displayHost(url) }
 }
 
@@ -117,6 +119,15 @@ struct SubscriptionPreview: Identifiable, CustomStringConvertible {
     fileprivate let revision: LibraryStore.Revision?
     var name: String { source.name }
     var host: String { source.host }
+
+    fileprivate var requiresTransportReview: Bool {
+        let protected = Set(previous.filter { $0.transport == .trojan }.map(\.id))
+        guard !protected.isEmpty else { return false }
+        let retained = Set(profiles.filter { $0.transport == .trojan }.map(\.id))
+        guard !protected.isSubset(of: retained) else { return false }
+        let existing = Set(previous.filter { $0.transport == .socks5 }.map(\.id))
+        return profiles.contains { $0.transport == .socks5 && !existing.contains($0.id) }
+    }
 }
 
 struct LibrarySnapshot: Codable, Equatable {
@@ -131,14 +142,21 @@ struct LibrarySnapshot: Codable, Equatable {
               Set(root.keys).isSubset(of: ["version", "profiles", "subscriptions", "selectedID"]),
               var entries = root["profiles"] as? [[String: Any]],
               let sources = root["subscriptions"] as? [[String: Any]],
-              entries.count <= SubscriptionFeed.profileLimit, sources.count <= SubscriptionFeed.profileLimit,
-              sources.allSatisfy({ Set($0.keys) == ["id", "name", "url", "dns", "updatedAt"] }) else {
+              entries.count <= SubscriptionFeed.profileLimit, sources.count <= SubscriptionFeed.profileLimit else {
             throw LibraryError.incompatible
         }
         let version = root["version"] ?? 1
         guard let number = version as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
               number == 1 || number == 2 else { throw LibraryError.incompatible }
         let legacy = number == 1
+        let sourceFields: Set<String> = ["id", "name", "url", "dns", "updatedAt"]
+        for source in sources {
+            let keys = Set(source.keys)
+            if keys == sourceFields { continue }
+            guard !legacy, keys == sourceFields.union(["dailyRefresh"]),
+                  let value = source["dailyRefresh"] as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID()
+            else { throw LibraryError.incompatible }
+        }
         var fields: Set<String> = ["id", "name", "server", "port", "dns", "subscriptionID"]
         if !legacy { fields.formUnion(["schemaVersion", "revision", "origin", "transport", "routePolicy", "secretReference"]) }
         for index in entries.indices {
@@ -198,35 +216,59 @@ final class Library {
     var canReset: Bool { recovery != nil && updating.isEmpty }
 
     private let fetch: (URL) async throws -> Data
+    private let now: () -> Date
     private var state = LibrarySnapshot()
     private var loaded = false
     private var updating = Set<URL>()
+    private var retryAfter = [UUID: Date]()
+    @ObservationIgnored private var refreshingDue = false
+    @ObservationIgnored private var opening: Task<Void, Error>?
 
     var profiles: [Profile] { state.profiles }
     var subscriptions: [Subscription] { state.subscriptions }
     var selectedID: UUID? { state.selectedID }
     var selected: Profile? { profiles.first { $0.id == selectedID } }
 
-    init(store: LibraryStore = LibraryStore(), sessions: ProfileSecretReader? = nil,
+    convenience init(store: LibraryStore = LibraryStore(), sessions: ProfileSecretReader? = nil,
+                     fetch: @escaping (URL) async throws -> Data = SubscriptionFeed.fetch) {
+        self.init(store: store, sessions: sessions, now: Date.init, fetch: fetch)
+    }
+
+    init(store: LibraryStore, sessions: ProfileSecretReader? = nil, now: @escaping () -> Date,
          fetch: @escaping (URL) async throws -> Data = SubscriptionFeed.fetch) {
         self.store = store
         self.sessions = sessions
+        self.now = now
         self.fetch = fetch
     }
 
+    func ensureLoaded() async throws {
+        if !loaded { try await load() }
+    }
+
     func load() async throws {
+        try Task.checkCancellation()
+        if let opening { return try await opening.value }
         guard !busy, updating.isEmpty else { throw LibraryError.changed }
         busy = true
-        defer { busy = false }
         loaded = false
         recovery = nil
-        do {
-            (state, revision) = try await store.read(sessions: sessions)
-            loaded = true
-        } catch let failure as LibraryStore.Recovery {
-            recovery = failure
-            throw failure.reason
+        // A background launch and the first scene can open the same library together.
+        let task = Task {
+            defer {
+                opening = nil
+                busy = false
+            }
+            do {
+                (state, revision) = try await store.read(sessions: sessions)
+                loaded = true
+            } catch let failure as LibraryStore.Recovery {
+                recovery = failure
+                throw failure.reason
+            }
         }
+        opening = task
+        try await task.value
     }
 
     func resetAfterConfirmation(sessions: ProfileSecretReader? = nil) async throws {
@@ -236,6 +278,7 @@ final class Library {
         try await store.reset(recovery, sessions: sessions ?? self.sessions)
         self.recovery = nil
         state = LibrarySnapshot()
+        retryAfter.removeAll()
         revision = nil
         loaded = true
     }
@@ -243,7 +286,61 @@ final class Library {
     func isRefreshing(_ profile: Profile) -> Bool {
         guard let id = profile.subscriptionID,
               let source = subscriptions.first(where: { $0.id == id }) else { return false }
-        return updating.contains(source.url)
+        return isRefreshing(source)
+    }
+
+    func isRefreshing(_ source: Subscription) -> Bool {
+        updating.contains(source.url)
+    }
+
+    var autoRefreshFailures: Set<UUID> { Set(retryAfter.keys) }
+
+    private func dueDate(_ source: Subscription) -> Date {
+        max(source.updatedAt.addingTimeInterval(24 * 60 * 60), retryAfter[source.id] ?? .distantPast)
+    }
+
+    var nextAutoRefresh: Date? {
+        guard loaded else { return nil }
+        return subscriptions.filter(\.autoRefresh).map(dueDate).min()
+    }
+
+    func setAutoRefresh(_ enabled: Bool, for id: UUID) async throws {
+        guard let index = subscriptions.firstIndex(where: { $0.id == id }) else { throw LibraryError.changed }
+        let source = subscriptions[index]
+        guard source.autoRefresh != enabled else { return }
+        if enabled { _ = try SubscriptionFeed.address(source.url.absoluteString) }
+        var next = state
+        next.subscriptions[index].dailyRefresh = enabled ? true : nil
+        try await commit(next)
+        retryAfter[id] = nil
+    }
+
+    @discardableResult
+    func refreshDueSubscriptions(tunnel: TunnelController) async -> Bool {
+        guard loaded, !busy, !refreshingDue, !tunnel.defersSubscriptionRefresh, !Task.isCancelled else { return false }
+        let deadline = now()
+        let due = subscriptions.filter { $0.autoRefresh && dueDate($0) <= deadline }
+        guard !due.isEmpty else { return true }
+        refreshingDue = true
+        defer { refreshingDue = false }
+        await tunnel.load()
+        var success = true
+        for source in due {
+            guard loaded, !tunnel.defersSubscriptionRefresh, !Task.isCancelled else { return false }
+            guard subscriptions.contains(source) else { continue }
+            do {
+                let preview = try await prepare(source, adding: false, recheckWith: tunnel,
+                                                changeError: tunnel.changeError(for:replacingWith:))
+                guard !tunnel.defersSubscriptionRefresh else { return false }
+                guard !preview.requiresTransportReview else { throw LibraryError.managed }
+                try await apply(preview, changeError: tunnel.changeError(for:replacingWith:))
+            } catch {
+                guard !Task.isCancelled, !tunnel.defersSubscriptionRefresh else { return false }
+                success = false
+                if subscriptions.contains(source) { retryAfter[source.id] = now().addingTimeInterval(60 * 60) }
+            }
+        }
+        return success
     }
 
     func select(_ id: UUID) async throws {
@@ -357,7 +454,7 @@ final class Library {
         guard Profile.validDNS(dns) else { throw LibraryError.profile }
         let url = try SubscriptionFeed.address(url)
         guard !subscriptions.contains(where: { $0.url == url }) else { throw LibraryError.duplicate }
-        let source = Subscription(id: UUID(), name: try libraryName(name), updatedAt: Date(), url: url, dns: dns)
+        let source = Subscription(id: UUID(), name: try libraryName(name), updatedAt: now(), url: url, dns: dns)
         return try await prepare(source, adding: true) { _, _ in nil }
     }
 
@@ -368,8 +465,6 @@ final class Library {
 
     func previewRefresh(_ id: UUID, changeError: ([Profile], [Profile]) -> String?) async throws -> SubscriptionPreview {
         guard let source = subscriptions.first(where: { $0.id == id }) else { throw LibraryError.changed }
-        // The user can still read and remove a legacy source that is no longer safe to fetch.
-        guard try SubscriptionFeed.address(source.url.absoluteString) == source.url else { throw LibraryError.url }
         return try await prepare(source, adding: false, changeError: changeError)
     }
 
@@ -379,14 +474,20 @@ final class Library {
         next.subscriptions.removeAll { $0.id == id }
         let revoked = profiles.filter { $0.subscriptionID == id && $0.transport == .trojan }
         next.profiles.removeAll { $0.subscriptionID == id }
-        guard !revoked.isEmpty else { return try await commit(next) }
-        let vault = try sessionStore()
-        try await commit(next, changes: revoked.map { try vault.change(for: $0, value: nil) })
+        if revoked.isEmpty {
+            try await commit(next)
+        } else {
+            let vault = try sessionStore()
+            try await commit(next, changes: revoked.map { try vault.change(for: $0, value: nil) })
+        }
+        retryAfter[id] = nil
     }
 
-    private func prepare(_ source: Subscription, adding: Bool,
+    private func prepare(_ source: Subscription, adding: Bool, recheckWith tunnel: TunnelController? = nil,
                          changeError: ([Profile], [Profile]) -> String?) async throws -> SubscriptionPreview {
         guard loaded else { throw LibraryError.storage }
+        // A legacy URL can remain readable without permission to fetch it.
+        guard try SubscriptionFeed.address(source.url.absoluteString) == source.url else { throw LibraryError.url }
         let expected = revision
         guard !busy, updating.insert(source.url).inserted else { throw LibraryError.changed }
         defer { updating.remove(source.url) }
@@ -400,6 +501,12 @@ final class Library {
                                                            previous: old, sessions: sessions)
         try Task.checkCancellation()
         guard expected == revision, !busy else { throw LibraryError.changed }
+        if let tunnel {
+            guard !tunnel.defersSubscriptionRefresh else { throw LibraryError.changed }
+            await tunnel.load()
+            try Task.checkCancellation()
+            guard expected == revision, !busy else { throw LibraryError.changed }
+        }
         guard profiles.count - old.count + imported.count <= SubscriptionFeed.profileLimit else {
             throw LibraryError.capacity
         }
@@ -417,7 +524,7 @@ final class Library {
         try Task.checkCancellation()
         if let reason = changeError(preview.previous, preview.profiles) { throw LibraryError.blocked(reason) }
         var refreshed = source
-        refreshed.updatedAt = Date()
+        refreshed.updatedAt = now()
         var next = state
         if preview.adding {
             guard !subscriptions.contains(where: { $0.url == source.url }) else { throw LibraryError.duplicate }
@@ -430,6 +537,7 @@ final class Library {
         next.profiles.removeAll { $0.subscriptionID == source.id }
         next.profiles.insert(contentsOf: preview.profiles, at: offset)
         try await commit(next, changes: preview.changes)
+        retryAfter[source.id] = nil
     }
 
     private func commit(_ candidate: LibrarySnapshot, changes: [ProfileSecretStore.Change] = []) async throws {
