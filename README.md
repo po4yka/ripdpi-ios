@@ -20,17 +20,32 @@ Open `RIPDPI.xcodeproj`. The checked-in project builds without XcodeGen. To chan
 
 ## Profiles and data
 
-The Release build accepts a numeric IPv4 SOCKS5 server with UDP support, no authentication and a separate IPv4 DNS resolver. The UDP relay must use the SOCKS5 server address. It can use a different port. SOCKS5 does not encrypt traffic. Use a trusted server and network. The provider requests default IPv4 and IPv6 routes and excludes the proxy address.
+The Release build connects to a numeric IPv4 SOCKS5 server with UDP support, no authentication and a separate IPv4 DNS resolver. The UDP relay must use the SOCKS5 server address. It can use a different port. SOCKS5 does not encrypt traffic. Use a trusted server and network. The provider requests default IPv4 and IPv6 routes and excludes the proxy address.
 
 Add a profile manually or choose **Import profiles**. Enter a link, tap Paste, select a TXT, JSON or CONF file, scan a QR code or select a QR image. You can also share a link, text item or file to RIPDPI. Open the app within five minutes to review it. The share extension stores one pending item in a protected file excluded from backups. The next read consumes the file. The next read or write discards an expired item. The packet tunnel has no access to the import group. If the app stops while reading a shared item, share it again. The app does not replay a claimed item.
 
 For an HTTPS subscription, check the host before you tap **Download**. The server receives your network address and the full URL, including any token. The preview omits the path and query. Review changes before you tap **Save**. Cancel leaves the library unchanged. Neither action starts the VPN. Refresh is manual.
 
-The importer accepts one `socks5://IPv4:port#Name` link per line, a Base64 encoding of such a list, or a JSON object with only an `outbounds` array of sing-box SOCKS5 entries. A failed refresh preserves the previous profiles. The maximum input is 512 KiB and the library holds up to 1,000 profiles.
+### Import formats
 
-The app reads version 1 and unversioned libraries into memory. The first confirmed change writes version 2 atomically. The app preserves profile IDs, order, selection and subscription membership. An older app cannot open a version 2 library. A profile revision changes when the endpoint or DNS changes. An existing VPN configuration without a revision uses revision 1. Unsupported settings, including server names, IPv6 server addresses and proxy credentials, block import. See the [compatibility examples](Tests/Fixtures/profile-capabilities.json).
+Paste a link into **Import profiles** or use a QR code with the same text. For a list or an HTTPS subscription, put one link on each line. You can mix SOCKS5 and Trojan links. The importer also accepts Base64 and URL-safe Base64 lists. The JSON format accepts only an `outbounds` array of sing-box SOCKS5 entries. The maximum input is 512 KiB. The library holds up to 1,000 profiles.
 
-The app encrypts profiles and subscription links with a device-only Keychain key. iOS retains the installed VPN configuration separately. Disconnect and remove it in Settings before editing or deleting its profile. A subscription can refresh while its profile is installed if the profile ID, server, port and DNS stay the same. A connection or reconnection from the app applies the current sleep setting.
+These examples use documentation addresses and a test password.
+
+```text
+socks5://192.0.2.10:1080#Office
+trojan://test%40value@192.0.2.8:443?security=tls&type=tcp&sni=edge.example#Lab
+```
+
+Use a numeric IPv4 server, an explicit port and a different IPv4 DNS resolver. Percent-encode reserved characters in the password. The importer decodes the password once. Specify the TLS name with one of `sni`, `serverName` or `peer`. If you omit it, the certificate must match the server IP address. Keep the link and QR code private. They contain the password even when encoded with Base64.
+
+Trojan uses TCP with TLS and certificate verification. For compatibility the importer accepts `type=tcp`, `type=original` and `type=none`. It also accepts `security=tls`, `udp=true` or `udp=1`, and `insecure` or `allowInsecure` set to `false` or `0`. An unknown or repeated option, disabled UDP, a request to skip certificate verification or a duplicate endpoint rejects the entire list.
+
+Both builds can import Trojan profiles. Only Debug can start them. The preview shows the transport and endpoint. Saving writes the password and TLS name to the session Keychain. The encrypted library stores only a reference. A subscription refresh can rename a profile without replacing its credentials. A change to the transport, TLS name or password increments the profile revision. Review the changes before saving. A failed download or invalid list preserves the previous profiles. Removing a subscription revokes its credentials.
+
+The app reads version 1 and unversioned libraries into memory. The first confirmed change writes version 2 atomically. The app preserves profile IDs, order, selection and subscription membership. An older app cannot open a version 2 library. Changing the endpoint or DNS also changes the revision. An existing VPN configuration without a revision uses revision 1. Unsupported settings, including server hostnames, IPv6 server addresses and SOCKS5 credentials, block import. See the [compatibility examples](Tests/Fixtures/profile-capabilities.json).
+
+The app encrypts profiles and subscription links with a device-only Keychain key. iOS retains the installed VPN configuration separately. Disconnect and remove it in Settings before editing or deleting its profile. A subscription can refresh while its profile is installed if the profile ID, revision, endpoint, DNS and credential reference stay the same. A connection or reconnection from the app applies the current sleep setting.
 
 The app shows the profile installed in iOS separately from the next selection in RIPDPI. A selected profile does not replace a system configuration until the app saves it during connection. Only a connected configuration with a matching revision and endpoint has the **In use** label.
 
@@ -38,9 +53,9 @@ The library key stays in the private host group. A confirmed reset also removes 
 
 ### Trojan and profile recovery in Debug builds
 
-Use **Profiles → Add profile → Trojan** on a signed test build. Enter a numeric IPv4 server, a port, an ASCII TLS name, a password and a different IPv4 resolver. The client uses the bundled Mozilla roots. It does not accept a custom CA from the profile. The library and the VPN configuration contain an opaque reference. The TLS name and password are in a separate Keychain item bound to that reference, the profile ID, revision, server, port and DNS address. Each worker must read the item again. A locked or revoked item stops startup. Delete the profile to revoke its credentials. To change credentials, create a new profile.
+Use **Profiles → Add profile → Trojan** on a signed test build. Enter a numeric IPv4 server, a port, an ASCII TLS name, a password and a different IPv4 resolver. The client uses the bundled Mozilla roots. It does not accept a custom CA from the profile. The library and the VPN configuration contain an opaque reference. The TLS name and password are in a separate Keychain item bound to that reference, the profile ID, revision, server, port and DNS address. Each worker must read the item again. A locked or revoked item stops startup. Delete the profile to revoke its credentials. To change credentials for a local profile, create a new profile.
 
-The packet engine sends TCP and UDP, including DNS, over Trojan TLS. It does not start a local listener. Neither engine readiness nor the VPN status confirms authentication. Release builds reject Trojan startup, including requests from iOS Settings. File, QR and subscription import still accept only the SOCKS5 formats above.
+The packet engine sends TCP and UDP, including DNS, over Trojan TLS. It does not start a local listener. Neither engine readiness nor the VPN status confirms authentication. Release builds reject Trojan startup, including requests from iOS Settings.
 
 To test a switch, connect profile A. In **Diagnostics → Check HTTPS response**, enter a controlled URL and its exact expected response, select B and confirm. The app checks A before disconnecting. It checks B after startup. If the second check or startup fails, the app tries to restore A and checks A again. Each check requires traffic in both directions on the same worker and a stable network path. The test server sees the request. A matching response and increased counters cannot prove the route. Traffic can leave the VPN during the switch.
 

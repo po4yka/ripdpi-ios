@@ -38,6 +38,24 @@ Use Instruments on the extension to measure idle and peak physical footprint, en
 
 Investigate crashes, sustained resource growth, lost Stop requests and unexpected routing before release. Set resource budgets from device measurements. Simulator process memory and loopback throughput cannot establish device limits. Remove only the test configuration when finished.
 
+## Signed import checks for build 6
+
+Use a private test account. Do not attach links, QR images, tokens or passwords to the test report.
+
+1. Import the same Trojan link from a camera scan, a photo, Paste and the share extension. Cancel each preview. Verify that the profile list and session Keychain do not change.
+2. Save a mixed SOCKS5 and Trojan subscription. Check that only the host and PacketTunnel can read the session credentials. Check that the share extension cannot read them. Lock the phone and repeat the read.
+3. Change a label, then change a password or TLS name. Keep the old VPN configuration installed. Verify that the rename succeeds and the credential change is blocked. Remove the VPN configuration and repeat the change. Check that the previous reference no longer works.
+4. Interrupt a refresh before and after the library file changes. Reopen the app and check the retained credentials. Delete the subscription. Confirm that unrelated credentials still work.
+5. Verify that Release can import and delete a Trojan profile. Confirm that it cannot start a Trojan connection from the app or iOS Settings.
+
+## Local reference for build 6
+
+Xcode 27.3 built the unsigned Release app and both extensions for iPhone.
+On the iPhone 18 Pro simulator with iOS 27.3, 117 app tests and 7 UI tests
+passed in the affected suites. The tests covered QR image decoding, mixed
+subscriptions, interrupted credential changes, preview cancellation and
+profile recovery. The signed import checks above are pending.
+
 ## Signed Debug checks for build 5
 
 This section is pending. Use isolated test credentials and endpoints. Start with a working SOCKS5 profile A and a manual Trojan profile B. Use a trusted TLS certificate and a distinct numeric resolver. Capture server-side evidence. Do not store the password, hostnames, queries or raw packets in the report.
