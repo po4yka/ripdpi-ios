@@ -1,0 +1,166 @@
+[
+  {
+    "id": "socks-link",
+    "input": "socks5://192.0.2.10:1080",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns"
+    ],
+    "available": [
+      "tcp",
+      "udp",
+      "dns",
+      "ipv6Traffic"
+    ],
+    "reason": null
+  },
+  {
+    "id": "socks-outbound",
+    "input": "{\"outbounds\":[{\"type\":\"socks\",\"server\":\"192.0.2.10\",\"server_port\":1080}]}",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns"
+    ],
+    "available": [
+      "tcp",
+      "udp",
+      "dns",
+      "ipv6Traffic"
+    ],
+    "reason": null
+  },
+  {
+    "id": "vless-xhttp-tls-auto",
+    "input": "{\"outbounds\":[{\"type\":\"vless\",\"tag\":\"p1-xhttp-example\",\"server\":\"relay.example.com\",\"server_port\":443,\"uuid\":\"22345678-1234-4234-8234-123456789abc\",\"tls\":{\"enabled\":true,\"server_name\":\"relay.example.com\",\"utls\":{\"enabled\":true,\"fingerprint\":\"chrome\"}},\"transport\":{\"type\":\"xhttp\",\"path\":\"/stream\",\"mode\":\"auto\"}}]}",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns",
+      "xhttp"
+    ],
+    "available": [],
+    "reason": "xhttp"
+  },
+  {
+    "id": "vless-xhttp-with-vision",
+    "input": "{\"outbounds\":[{\"type\":\"vless\",\"tag\":\"p1-xhttp-example\",\"server\":\"relay.example.com\",\"server_port\":443,\"uuid\":\"22345678-1234-4234-8234-123456789abc\",\"tls\":{\"enabled\":true,\"server_name\":\"relay.example.com\",\"utls\":{\"enabled\":true,\"fingerprint\":\"chrome\"}},\"transport\":{\"type\":\"xhttp\",\"path\":\"/stream\",\"mode\":\"auto\"},\"flow\":\"xtls-rprx-vision\"}]}",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns",
+      "xhttp"
+    ],
+    "available": [],
+    "reason": "xhttp"
+  },
+  {
+    "id": "shadowsocks-2022",
+    "input": "{\"outbounds\":[{\"type\":\"shadowsocks\",\"server\":\"ss.example\",\"server_port\":8388,\"method\":\"2022-blake3-aes-128-gcm\"}]}",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns",
+      "shadowsocks2022"
+    ],
+    "available": [],
+    "reason": "shadowsocks2022"
+  },
+  {
+    "id": "shadowsocks-legacy",
+    "input": "{\"outbounds\":[{\"type\":\"shadowsocks\",\"server\":\"ss.example\",\"server_port\":8388,\"method\":\"aes-128-gcm\"}]}",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns"
+    ],
+    "available": [],
+    "reason": "unsupportedProtocol"
+  },
+  {
+    "id": "unsupported-setting",
+    "input": "{\"outbounds\":[{\"type\":\"socks\",\"server\":\"192.0.2.10\",\"server_port\":1080,\"detour\":\"relay\"}]}",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns"
+    ],
+    "available": [],
+    "reason": "unsupportedField"
+  },
+  {
+    "id": "tcp-only",
+    "input": "{\"outbounds\":[{\"type\":\"socks\",\"server\":\"192.0.2.10\",\"server_port\":1080,\"network\":\"tcp\"}]}",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns"
+    ],
+    "available": [
+      "tcp"
+    ],
+    "reason": "udpDisabled"
+  },
+  {
+    "id": "disabled-udp",
+    "input": "socks5://192.0.2.10:1080?udp=false",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns"
+    ],
+    "available": [
+      "tcp"
+    ],
+    "reason": "udpDisabled"
+  },
+  {
+    "id": "server-name",
+    "input": "socks5://relay.example:1080",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns",
+      "serverName"
+    ],
+    "available": [],
+    "reason": "hostname"
+  },
+  {
+    "id": "ipv6-server",
+    "input": "socks5://[2001:db8::1]:1080",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns",
+      "ipv6Server"
+    ],
+    "available": [],
+    "reason": "ipv6"
+  },
+  {
+    "id": "credentials",
+    "input": "{\"outbounds\":[{\"type\":\"socks\",\"server\":\"192.0.2.10\",\"server_port\":1080,\"username\":\"example\"}]}",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns",
+      "credentials"
+    ],
+    "available": [],
+    "reason": "credentials"
+  }
+]

@@ -10,12 +10,19 @@ actor LibraryStore {
         let revision: Revision
     }
 
+    // A second window can open a separate store actor for the same library.
+    private static let mutations = NSLock()
+    private let replace: @Sendable (Data, URL) throws -> Void
     let directory: URL
     let account: String
 
-    init(directory: URL = URL.applicationSupportDirectory.appending(path: "Library"), account: String = "profiles-v1") {
+    init(directory: URL = URL.applicationSupportDirectory.appending(path: "Library"), account: String = "profiles-v1",
+         replace: @escaping @Sendable (Data, URL) throws -> Void = {
+             try $0.write(to: $1, options: [.atomic, .completeFileProtection])
+         }) {
         self.directory = directory
         self.account = account
+        self.replace = replace
     }
 
     nonisolated var file: URL { directory.appending(path: "library-v1") }
@@ -77,13 +84,15 @@ actor LibraryStore {
         } catch {
             throw Recovery(reason: .damaged, revision: revision)
         }
-        // The original v1 payload had no version field. Never reset a newer, authenticated format.
-        guard let snapshot = try? JSONDecoder().decode(LibrarySnapshot.self, from: data),
-              snapshot.version == nil || snapshot.version == 1 else { throw LibraryError.incompatible }
+        try Task.checkCancellation()
+        guard let snapshot = try? LibrarySnapshot.decode(data) else { throw LibraryError.incompatible }
+        try Task.checkCancellation()
         return (snapshot, revision)
     }
 
     func reset(_ expected: Recovery) throws {
+        Self.mutations.lock()
+        defer { Self.mutations.unlock() }
         // The key or file may have become available while the confirmation was on screen.
         do {
             _ = try read()
@@ -101,6 +110,11 @@ actor LibraryStore {
 
     func write(_ state: LibrarySnapshot, replacing revision: Revision?) throws -> Revision {
         try Task.checkCancellation()
+        let data = try JSONEncoder().encode(state)
+        guard try LibrarySnapshot.decode(data) == state else { throw LibraryError.incompatible }
+        Self.mutations.lock()
+        defer { Self.mutations.unlock() }
+        try Task.checkCancellation()
         let current = try contents().map { SHA256.hash(data: $0) }
         guard current == revision else { throw LibraryError.changed }
         do {
@@ -109,11 +123,10 @@ actor LibraryStore {
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try folder.setResourceValues(values)
-            let data = try JSONEncoder().encode(state)
             let key = try key(create: current == nil)
             guard let sealed = try AES.GCM.seal(data, using: key).combined else { throw LibraryError.storage }
             try Task.checkCancellation()
-            try sealed.write(to: file, options: [.atomic, .completeFileProtection])
+            try replace(sealed, file)
             return SHA256.hash(data: sealed)
         } catch let error as LibraryError {
             throw error

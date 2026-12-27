@@ -325,12 +325,14 @@ final class LibraryTests: XCTestCase {
 
     @MainActor func testLegacySnapshotOpensAndNewerVersionCannotBeReset() async throws {
         let profile = Profile(name: "Legacy", server: "192.0.2.2", port: 1080, dns: dns)
-        let legacy = LibrarySnapshot(version: nil, profiles: [profile], selectedID: profile.id)
-        let revision = try await store.write(legacy, replacing: nil)
+        try await store.seedLibrary("""
+        {"profiles":[{"id":"\(profile.id)","name":"Legacy","server":"192.0.2.2","port":1080,"dns":"\(dns)"}],
+         "subscriptions":[],"selectedID":"\(profile.id)"}
+        """)
         let library = Library(store: store)
         try await library.load()
         XCTAssertEqual(library.selected, profile)
-        _ = try await store.write(LibrarySnapshot(version: 2), replacing: revision)
+        try await store.seedLibrary(#"{"version":3,"profiles":[],"subscriptions":[]}"#)
         let before = try Data(contentsOf: store.file)
         await expect(.incompatible) { try await library.load() }
         XCTAssertFalse(library.canReset)

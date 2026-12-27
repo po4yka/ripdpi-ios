@@ -15,6 +15,21 @@ actor SubscriptionFeed {
     static let byteLimit = 512 * 1024
 
     static func address(_ input: String) throws -> URL {
+        let url = try storedAddress(input)
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let authority = value.dropFirst(8).prefix(while: { $0 != "/" && $0 != "?" })
+        guard !authority.contains("%") else { throw LibraryError.url }
+        let suffix = authority.lastIndex(of: "]").map { authority[authority.index(after: $0)...] } ?? authority
+        if let separator = suffix.lastIndex(of: ":") {
+            // An overflowing explicit port can otherwise appear as an absent port.
+            let digits = suffix[suffix.index(after: separator)...]
+            guard let port = url.port, digits == String(port) else { throw LibraryError.url }
+        }
+        return url
+    }
+
+    // Keep previously accepted subscriptions readable even if the address now needs correction.
+    static func storedAddress(_ input: String) throws -> URL {
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard value.utf8.count <= 4096,
               let components = URLComponents(string: value, encodingInvalidCharacters: false),
@@ -27,6 +42,7 @@ actor SubscriptionFeed {
     }
 
     static func fetch(_ url: URL) async throws -> Data {
+        guard try address(url.absoluteString) == url else { throw LibraryError.url }
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         config.httpCookieStorage = nil
@@ -57,66 +73,10 @@ actor SubscriptionFeed {
     }
 
     func parse(_ data: Data, source: UUID, dns: String, previous: [Profile] = []) throws -> [Profile] {
-        guard data.count <= Self.byteLimit else { throw LibraryError.capacity }
-        guard let content = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !content.isEmpty else { throw LibraryError.format }
-
-        var ids = [String: UUID]()
-        for profile in previous { ids["\(profile.server):\(profile.port)"] = profile.id }
-        var seen = Set<String>()
-        var profiles: [Profile] = []
-        func append(_ server: String, _ port: Int, _ label: String?) throws {
-            try Task.checkCancellation()
-            guard profiles.count < Self.profileLimit else { throw LibraryError.capacity }
-            let endpoint = "\(server):\(port)"
-            guard seen.insert(endpoint).inserted else { throw LibraryError.format }
-            let profile = Profile(id: ids[endpoint] ?? UUID(), name: try libraryName(label ?? endpoint),
-                                  server: server, port: port, dns: dns, subscriptionID: source)
-            _ = try profile.validatedProtocol()
-            profiles.append(profile)
-        }
-
-        if content.hasPrefix("{") {
-            try parseOutbounds(data, append: append)
-        } else {
-            var text = content
-            if !text.lowercased().hasPrefix("socks5://") {
-                var encoded = text.filter { !$0.isWhitespace }
-                    .replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-                encoded += String(repeating: "=", count: (4 - encoded.utf8.count % 4) % 4)
-                guard let decoded = Data(base64Encoded: encoded),
-                      let list = String(data: decoded, encoding: .utf8) else { throw LibraryError.format }
-                text = list
-            }
-            for line in text.split(whereSeparator: \.isNewline) {
-                let raw = line.trimmingCharacters(in: .whitespaces)
-                if raw.isEmpty { continue }
-                guard let parts = URLComponents(string: raw),
-                      parts.scheme?.lowercased() == "socks5", parts.user == nil, parts.password == nil,
-                      parts.query == nil, parts.path.isEmpty,
-                      let server = parts.host, let port = parts.port else { throw LibraryError.format }
-                try append(server, port, parts.fragment)
-            }
-        }
-        guard !profiles.isEmpty else { throw LibraryError.format }
-        return profiles
-    }
-
-    private func parseOutbounds(_ data: Data, append: (String, Int, String?) throws -> Void) throws {
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              root.count == 1, let outbounds = root["outbounds"] as? [[String: Any]] else {
-            throw LibraryError.format
-        }
-        let supported: Set<String> = ["type", "tag", "server", "server_port", "version"]
-        for entry in outbounds {
-            guard supported.isSuperset(of: entry.keys),
-                  entry["type"] as? String == "socks",
-                  entry["version"] == nil || entry["version"] as? String == "5",
-                  entry["tag"] == nil || entry["tag"] is String,
-                  let server = entry["server"] as? String,
-                  let number = entry["server_port"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-                  let port = UInt16(exactly: number.doubleValue), port > 0 else { throw LibraryError.format }
-            try append(server, Int(port), entry["tag"] as? String)
+        do {
+            return try ProfileImport.subscriptionProfiles(data, source: source, dns: dns, previous: previous)
+        } catch let reason as ProfileImportError {
+            throw LibraryError.blocked(reason.localizedDescription)
         }
     }
 }

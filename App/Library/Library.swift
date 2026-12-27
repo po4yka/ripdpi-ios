@@ -5,7 +5,7 @@ import Observation
 import RipdpiConfiguration
 
 enum LibraryError: LocalizedError, Equatable {
-    case name, profile, url, duplicate, download, format, capacity, storage, changed, managed
+    case name, profile, url, duplicate, duplicateProfile, download, format, capacity, storage, changed, managed
     case locked, keyMissing, damaged, incompatible
     case blocked(String)
 
@@ -16,6 +16,7 @@ enum LibraryError: LocalizedError, Equatable {
         case .profile: String(localized: "Check the SOCKS5 address, port and DNS address.")
         case .url: String(localized: "Enter an HTTPS URL without credentials or a fragment.")
         case .duplicate: String(localized: "This subscription already exists.")
+        case .duplicateProfile: String(localized: "The library already contains this server and port.")
         case .download: String(localized: "Could not download the subscription.")
         case .format: String(localized: "The subscription must contain only compatible SOCKS5 profiles.")
         case .capacity: String(localized: "The subscription or library is too large.")
@@ -38,12 +39,34 @@ func libraryName(_ input: String) throws -> String {
 }
 
 struct Profile: Identifiable, Codable, Equatable {
-    var id = UUID()
+    enum Origin: String, Codable { case manual, imported, subscription }
+    enum Transport: String, Codable { case socks5 }
+    enum RoutePolicy: String, Codable { case defaultRoutes }
+
+    var id: UUID
     var name: String
     var server: String
     var port: Int
     var dns: String
-    var subscriptionID: UUID? = nil
+    var subscriptionID: UUID?
+    var schemaVersion: Int = 2
+    var revision: UInt64 = 1
+    var origin: Origin
+    var transport: Transport = .socks5
+    var routePolicy: RoutePolicy = .defaultRoutes
+    var secretReference: UUID?
+
+    var endpoint: String { "\(server):\(port)" }
+
+    init(id: UUID = UUID(), name: String, server: String, port: Int, dns: String, subscriptionID: UUID? = nil) {
+        self.id = id
+        self.name = name
+        self.server = server
+        self.port = port
+        self.dns = dns
+        self.subscriptionID = subscriptionID
+        origin = subscriptionID == nil ? .manual : .subscription
+    }
 
     static func validDNS(_ dns: String) -> Bool {
         guard let address = IPv4Address(dns), let first = address.rawValue.first,
@@ -53,6 +76,9 @@ struct Profile: Identifiable, Codable, Equatable {
     }
 
     func validatedProtocol() throws -> NETunnelProviderProtocol {
+        guard schemaVersion == 2, revision > 0, secretReference == nil, (origin == .subscription) == (subscriptionID != nil) else {
+            throw LibraryError.profile
+        }
         let config = NETunnelProviderProtocol()
         config.serverAddress = server
         config.providerConfiguration = ["port": port, "dns": dns]
@@ -67,13 +93,85 @@ struct Subscription: Identifiable, Codable, Equatable {
     var updatedAt: Date
     fileprivate let url: URL
     fileprivate let dns: String
+    var host: String { ProfileImport.displayHost(url) }
 }
 
-struct LibrarySnapshot: Codable {
-    var version: Int? = 1
+struct SubscriptionPreview: Identifiable {
+    let id = UUID()
+    let adding: Bool
+    let previous: [Profile]
+    let profiles: [Profile]
+    fileprivate let source: Subscription
+    fileprivate let revision: LibraryStore.Revision?
+    var name: String { source.name }
+    var host: String { source.host }
+}
+
+struct LibrarySnapshot: Codable, Equatable {
+    var version = 2
     var profiles: [Profile] = []
     var subscriptions: [Subscription] = []
     var selectedID: UUID?
+
+    // Only the next explicit mutation commits a migration. Leave the authenticated source untouched on load.
+    static func decode(_ data: Data) throws -> Self {
+        guard var root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              Set(root.keys).isSubset(of: ["version", "profiles", "subscriptions", "selectedID"]),
+              var entries = root["profiles"] as? [[String: Any]],
+              let sources = root["subscriptions"] as? [[String: Any]],
+              entries.count <= SubscriptionFeed.profileLimit, sources.count <= SubscriptionFeed.profileLimit,
+              sources.allSatisfy({ Set($0.keys) == ["id", "name", "url", "dns", "updatedAt"] }) else {
+            throw LibraryError.incompatible
+        }
+        let version = root["version"] ?? 1
+        guard let number = version as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number == 1 || number == 2 else { throw LibraryError.incompatible }
+        let legacy = number == 1
+        var fields: Set<String> = ["id", "name", "server", "port", "dns", "subscriptionID"]
+        if !legacy { fields.formUnion(["schemaVersion", "revision", "origin", "transport", "routePolicy", "secretReference"]) }
+        for index in entries.indices {
+            guard Set(entries[index].keys).isSubset(of: fields) else { throw LibraryError.incompatible }
+            if legacy {
+                entries[index]["schemaVersion"] = 2
+                entries[index]["revision"] = 1
+                entries[index]["origin"] = entries[index]["subscriptionID"] == nil ? "manual" : "subscription"
+                entries[index]["transport"] = "socks5"
+                entries[index]["routePolicy"] = "defaultRoutes"
+            }
+        }
+        root["version"] = 2
+        root["profiles"] = entries
+        let migrated = legacy ? try JSONSerialization.data(withJSONObject: root) : data
+        let state = try JSONDecoder().decode(Self.self, from: migrated)
+        try state.validate()
+        return state
+    }
+
+    private func validate() throws {
+        var ids = Set<UUID>()
+        var sources = [UUID: Subscription]()
+        var urls = Set<URL>()
+        for source in subscriptions {
+            guard sources.updateValue(source, forKey: source.id) == nil,
+                  urls.insert(source.url).inserted, try libraryName(source.name) == source.name,
+                  try SubscriptionFeed.storedAddress(source.url.absoluteString) == source.url,
+                  Profile.validDNS(source.dns) else { throw LibraryError.incompatible }
+        }
+        var owners = Set<UUID>()
+        for profile in profiles {
+            guard ids.insert(profile.id).inserted, try libraryName(profile.name) == profile.name else {
+                throw LibraryError.incompatible
+            }
+            if let id = profile.subscriptionID {
+                guard sources[id]?.dns == profile.dns else { throw LibraryError.incompatible }
+                owners.insert(id)
+            }
+            _ = try profile.validatedProtocol()
+        }
+        guard owners.count == sources.count, selectedID.map(ids.contains) ?? true else {
+            throw LibraryError.incompatible
+        }
+    }
 }
 
 @MainActor @Observable
@@ -147,9 +245,37 @@ final class Library {
         _ = try profile.validatedProtocol()
         var next = state
         if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
-            guard profiles[index].subscriptionID == nil else { throw LibraryError.managed }
+            let old = profiles[index]
+            guard old.subscriptionID == nil else { throw LibraryError.managed }
+            profile.origin = old.origin
+            profile.revision = old.revision
+            if old.endpoint != profile.endpoint || old.dns != profile.dns {
+                guard old.revision < UInt64.max else { throw LibraryError.capacity }
+                profile.revision += 1
+            }
             next.profiles[index] = profile
         } else {
+            next.profiles.append(profile)
+        }
+        try await commit(next)
+    }
+
+    func importProfiles(_ profiles: [Profile]) async throws {
+        guard !profiles.isEmpty else { throw LibraryError.format }
+        guard profiles.count <= SubscriptionFeed.profileLimit - state.profiles.count else { throw LibraryError.capacity }
+        var next = state
+        var endpoints = Set(state.profiles.map(\.endpoint))
+        var ids = Set(state.profiles.map(\.id))
+        for var profile in profiles {
+            try Task.checkCancellation()
+            guard profile.subscriptionID == nil else { throw LibraryError.managed }
+            guard ids.insert(profile.id).inserted, endpoints.insert(profile.endpoint).inserted else {
+                throw LibraryError.duplicateProfile
+            }
+            profile.name = try libraryName(profile.name)
+            _ = try profile.validatedProtocol()
+            profile.origin = .imported
+            profile.revision = 1
             next.profiles.append(profile)
         }
         try await commit(next)
@@ -164,16 +290,28 @@ final class Library {
     }
 
     func addSubscription(name: String, url: String, dns: String) async throws {
+        let preview = try await previewSubscription(name: name, url: url, dns: dns)
+        try await apply(preview) { _, _ in nil }
+    }
+
+    func previewSubscription(name: String, url: String, dns: String) async throws -> SubscriptionPreview {
         guard Profile.validDNS(dns) else { throw LibraryError.profile }
         let url = try SubscriptionFeed.address(url)
         guard !subscriptions.contains(where: { $0.url == url }) else { throw LibraryError.duplicate }
         let source = Subscription(id: UUID(), name: try libraryName(name), updatedAt: Date(), url: url, dns: dns)
-        try await update(source, adding: true)
+        return try await prepare(source, adding: true) { _, _ in nil }
     }
 
     func refresh(_ id: UUID, changeError: ([Profile], [Profile]) -> String?) async throws {
+        let preview = try await previewRefresh(id, changeError: changeError)
+        try await apply(preview, changeError: changeError)
+    }
+
+    func previewRefresh(_ id: UUID, changeError: ([Profile], [Profile]) -> String?) async throws -> SubscriptionPreview {
         guard let source = subscriptions.first(where: { $0.id == id }) else { throw LibraryError.changed }
-        try await update(source, adding: false, changeError: changeError)
+        // The user can still read and remove a legacy source that is no longer safe to fetch.
+        guard try SubscriptionFeed.address(source.url.absoluteString) == source.url else { throw LibraryError.url }
+        return try await prepare(source, adding: false, changeError: changeError)
     }
 
     func deleteSubscription(_ id: UUID) async throws {
@@ -184,10 +322,11 @@ final class Library {
         try await commit(next)
     }
 
-    private func update(_ source: Subscription, adding: Bool,
-                        changeError: ([Profile], [Profile]) -> String? = { _, _ in nil }) async throws {
+    private func prepare(_ source: Subscription, adding: Bool,
+                         changeError: ([Profile], [Profile]) -> String?) async throws -> SubscriptionPreview {
         guard loaded else { throw LibraryError.storage }
-        guard updating.insert(source.url).inserted else { throw LibraryError.changed }
+        let expected = revision
+        guard !busy, updating.insert(source.url).inserted else { throw LibraryError.changed }
         defer { updating.remove(source.url) }
         let old = profiles.filter { $0.subscriptionID == source.id }
         // Validate the current VPN snapshot before contacting the source, then check the parsed replacement.
@@ -197,11 +336,26 @@ final class Library {
         try Task.checkCancellation()
         let imported = try await parser.parse(content, source: source.id, dns: source.dns, previous: old)
         try Task.checkCancellation()
+        guard expected == revision, !busy else { throw LibraryError.changed }
+        guard profiles.count - old.count + imported.count <= SubscriptionFeed.profileLimit else {
+            throw LibraryError.capacity
+        }
         if let reason = changeError(old, imported) { throw LibraryError.blocked(reason) }
+        return SubscriptionPreview(adding: adding, previous: old, profiles: imported, source: source, revision: expected)
+    }
+
+    func apply(_ preview: SubscriptionPreview, changeError: ([Profile], [Profile]) -> String?) async throws {
+        let source = preview.source
+        guard loaded, !busy, preview.revision == revision, updating.insert(source.url).inserted else {
+            throw LibraryError.changed
+        }
+        defer { updating.remove(source.url) }
+        try Task.checkCancellation()
+        if let reason = changeError(preview.previous, preview.profiles) { throw LibraryError.blocked(reason) }
         var refreshed = source
         refreshed.updatedAt = Date()
         var next = state
-        if adding {
+        if preview.adding {
             guard !subscriptions.contains(where: { $0.url == source.url }) else { throw LibraryError.duplicate }
             next.subscriptions.append(refreshed)
         } else {
@@ -210,7 +364,7 @@ final class Library {
         }
         let offset = profiles.firstIndex { $0.subscriptionID == source.id } ?? profiles.count
         next.profiles.removeAll { $0.subscriptionID == source.id }
-        next.profiles.insert(contentsOf: imported, at: offset)
+        next.profiles.insert(contentsOf: preview.profiles, at: offset)
         try await commit(next)
     }
 
@@ -221,7 +375,6 @@ final class Library {
         busy = true
         defer { busy = false }
         var next = candidate
-        next.version = 1
         if profiles.isEmpty {
             next.selectedID = next.profiles.first?.id
         } else if !next.profiles.contains(where: { $0.id == next.selectedID }) {
