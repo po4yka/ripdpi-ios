@@ -1,6 +1,6 @@
 import Foundation
 
-private final class NoSubscriptionRedirects: NSObject, URLSessionTaskDelegate {
+private final class NoDownloadRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(
         _ session: URLSession, task: URLSessionTask,
         willPerformHTTPRedirection response: HTTPURLResponse,
@@ -42,34 +42,50 @@ actor SubscriptionFeed {
     }
 
     static func fetch(_ url: URL) async throws -> Data {
+        try await fetch(url, limit: byteLimit)
+    }
+
+    static func fetch(_ url: URL, limit: Int) async throws -> Data {
+        try Task.checkCancellation()
         guard try address(url.absoluteString) == url else { throw LibraryError.url }
+        guard (1...byteLimit).contains(limit) else { throw LibraryError.capacity }
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
         config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 30
         let session = URLSession(configuration: config)
         defer { session.invalidateAndCancel() }
         do {
-            let (stream, response) = try await session.bytes(from: url, delegate: NoSubscriptionRedirects())
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == url else {
-                throw LibraryError.download
-            }
-            guard http.expectedContentLength <= byteLimit else { throw LibraryError.capacity }
-            var data = Data()
-            for try await byte in stream {
-                guard data.count < byteLimit else { throw LibraryError.capacity }
-                data.append(byte)
-            }
-            return data
+            let (stream, response) = try await session.bytes(from: url, delegate: NoDownloadRedirects())
+            return try await read(stream, response: response, from: url, limit: limit)
         } catch let failure as LibraryError {
             throw failure
         } catch {
             try Task.checkCancellation()
             throw LibraryError.download
         }
+    }
+
+    static func read(_ stream: URLSession.AsyncBytes, response: URLResponse, from url: URL, limit: Int) async throws -> Data {
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == url,
+              http.value(forHTTPHeaderField: "Content-Range") == nil else {
+            throw LibraryError.download
+        }
+        let encoding = http.value(forHTTPHeaderField: "Content-Encoding")?.lowercased()
+        let length = encoding == nil || encoding == "identity" ? http.expectedContentLength : -1
+        guard length <= limit else { throw LibraryError.capacity }
+        var data = Data()
+        for try await byte in stream {
+            guard data.count < limit else { throw LibraryError.capacity }
+            data.append(byte)
+        }
+        try Task.checkCancellation()
+        guard !data.isEmpty, length < 0 || length == data.count else { throw LibraryError.download }
+        return data
     }
 
     func parse(_ data: Data, source: UUID, dns: String, previous: [Profile] = []) throws -> [Profile] {
