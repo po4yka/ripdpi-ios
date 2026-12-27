@@ -28,7 +28,7 @@ final class ProfileInputTests: XCTestCase {
     }
 
     func testTrojanQRCodePasteAndFileReachTheSamePrivateReview() async throws {
-        let uri = "trojan://Private%40Pass@192.0.2.8:443?sni=edge.example#Lab"
+        let uri = "trojan://Private%40Pass@ReLay.example.:443?sni=edge.example#Lab"
         let bytes = Data(uri.utf8)
         let file = directory.appending(path: "feed.txt")
         try bytes.write(to: file)
@@ -40,7 +40,7 @@ final class ProfileInputTests: XCTestCase {
             XCTAssertEqual(review.profiles.count, 1)
             let profile = try XCTUnwrap(review.profiles.first)
             XCTAssertEqual(profile.name, "Lab")
-            XCTAssertEqual(profile.endpoint, "192.0.2.8:443")
+            XCTAssertEqual(profile.endpoint, "relay.example:443")
             XCTAssertEqual(profile.transport, .trojan)
             XCTAssertEqual(profile.origin, .imported)
             XCTAssertEqual(batch.secrets[profile.id], TrojanSecret(serverName: "edge.example", password: "Private@Pass"))

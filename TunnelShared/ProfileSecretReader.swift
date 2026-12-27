@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Network
+import RipdpiConfiguration
 import Security
 
 struct ProfileSecretReader: Sendable {
@@ -17,7 +18,8 @@ struct ProfileSecretReader: Sendable {
 
         func encoded() throws -> Data {
             guard revision > 0, (1...65535).contains(port), server != dns,
-                  IPv4Address(server) != nil, IPv4Address(dns) != nil else { throw Failure.invalid }
+                  IPv4Address(server) != nil || TunnelConfiguration.canonicalHostname(server) == server,
+                  IPv4Address(dns) != nil else { throw Failure.invalid }
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys
             return try encoder.encode(self)

@@ -20,7 +20,14 @@ struct ServerCheck: Equatable, Sendable {
     // Only an explicit route check supplies a resolver. An ordinary check ends at the greeting.
     static func run(server: String, port: Int, dns: String? = nil, timeout: Duration = .seconds(6)) async -> ServerCheck? {
         guard !Task.isCancelled else { return nil }
-        guard let ip = IPv4Address(server), let number = UInt16(exactly: port), number != 0,
+        let address: String
+        if let host = ServerResolution.canonicalHostname(server) {
+            do {
+                address = try await ServerResolution().resolve(server: host + ".", dns: dns, ipv4Only: true).address
+            } catch { return Task.isCancelled ? nil : ServerCheck(.unavailable) }
+        } else { address = server }
+        guard !Task.isCancelled else { return nil }
+        guard let ip = IPv4Address(address), let number = UInt16(exactly: port), number != 0,
               let endpoint = NWEndpoint.Port(rawValue: number) else { return ServerCheck(.unavailable) }
         let resolver = dns.flatMap { IPv4Address($0) }
         if dns != nil && (resolver == nil || resolver == ip) { return ServerCheck(.unavailable) }

@@ -82,7 +82,7 @@
 "Enter a port from 1 to 65535." = "Enter a port from 1 to 65535.";
 "Enter a valid HTTPS URL and 1 to 4096 bytes of expected text." = "Enter a valid HTTPS URL and 1 to 4096 bytes of expected text.";
 "Enter a valid IPv4 DNS address that differs from the server address." = "Enter a valid IPv4 DNS address that differs from the server address.";
-"Enter a valid IPv4 server address." = "Enter a valid IPv4 server address.";
+"Enter a valid server name or IPv4 address." = "Enter a valid server name or IPv4 address.";
 "Enter an HTTPS URL without credentials or a fragment." = "Enter an HTTPS URL without credentials or a fragment.";
 "Enter one DNS name in ASCII or an IP address without a port." = "Enter one DNS name in ASCII or an IP address without a port.";
 "Ethernet" = "Ethernet";
@@ -102,6 +102,7 @@
 "Invalid reply" = "Invalid reply";
 "Last check" = "Last check";
 "Last server check" = "Last server check";
+"Leave the TLS server name blank to use the server’s domain name." = "Leave the TLS server name blank to use the server’s domain name.";
 "Library unavailable" = "Library unavailable";
 "Licenses" = "Licenses";
 "Light" = "Light";
@@ -176,6 +177,7 @@
 "Review VPN settings" = "Review VPN settings";
 "Review changes" = "Review changes";
 "Review the profiles before saving. Downloading a subscription requires a separate confirmation." = "Review the profiles before saving. Downloading a subscription requires a separate confirmation.";
+"Server name or IPv4 address" = "Server name or IPv4 address";
 "SOCKS5" = "SOCKS5";
 "SOCKS5 checks are unavailable for Trojan profiles." = "SOCKS5 checks are unavailable for Trojan profiles.";
 "SOCKS5 does not encrypt traffic. Saving these changes does not start or switch the VPN." = "SOCKS5 does not encrypt traffic. Saving these changes does not start or switch the VPN.";
@@ -188,9 +190,7 @@
 "Select a profile to check its server." = "Select a profile to check its server.";
 "Select profile" = "Select profile";
 "Sent" = "Sent";
-"Server IPv4 address" = "Server IPv4 address";
 "Server name or IP address" = "Server name or IP address";
-"Server names are unavailable. Enter the server’s IPv4 address." = "Server names are unavailable. Enter the server’s IPv4 address.";
 "Server unavailable" = "Server unavailable";
 "Settings" = "Settings";
 "Shadowsocks 2022 is unavailable in this iOS version." = "Shadowsocks 2022 is unavailable in this iOS version.";

@@ -241,6 +241,8 @@ extension ProfileSecretStoreTests {
         }
         let library = Library(store: disk)
         try await library.load()
+        var profile = self.profile
+        profile.server = "relay.example"
         let credentials = TrojanSecret(serverName: "lab.example", password: UUID().uuidString)
         try await library.saveTrojan(profile, secret: credentials, credentials: store)
         let saved = try XCTUnwrap(library.selected)
@@ -251,6 +253,12 @@ extension ProfileSecretStoreTests {
         let config = try InstalledTunnel.configuration(for: saved, disconnectOnSleep: false)
         let installed = try XCTUnwrap(InstalledTunnel(config))
         XCTAssertTrue(installed.matches(saved))
+        XCTAssertEqual(installed.server, "relay.example")
+        XCTAssertEqual(binding.server, "relay.example")
+        var changedHost = saved
+        changedHost.server = "other.example"
+        XCTAssertFalse(installed.matches(changedHost))
+        XCTAssertThrowsError(try reader.read(store.binding(for: changedHost)))
         XCTAssertFalse(installed.matches(profile))
         let options = try XCTUnwrap(config.providerConfiguration)
         let plist = try PropertyListSerialization.data(fromPropertyList: options, format: .xml, options: 0)

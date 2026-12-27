@@ -82,7 +82,7 @@
 "Enter a port from 1 to 65535." = "Введите порт от 1 до 65535.";
 "Enter a valid HTTPS URL and 1 to 4096 bytes of expected text." = "Укажите корректный HTTPS-адрес и ожидаемый текст от 1 до 4096 байт.";
 "Enter a valid IPv4 DNS address that differs from the server address." = "Введите корректный IPv4-адрес DNS, отличный от адреса сервера.";
-"Enter a valid IPv4 server address." = "Введите корректный IPv4-адрес сервера.";
+"Enter a valid server name or IPv4 address." = "Введите корректное доменное имя или IPv4-адрес сервера.";
 "Enter an HTTPS URL without credentials or a fragment." = "Введите HTTPS-ссылку без логина, пароля и фрагмента после #.";
 "Enter one DNS name in ASCII or an IP address without a port." = "Введите одно DNS-имя в ASCII или IP-адрес без порта.";
 "Ethernet" = "Ethernet";
@@ -102,6 +102,7 @@
 "Invalid reply" = "Некорректный ответ";
 "Last check" = "Последняя проверка";
 "Last server check" = "Последняя проверка сервера";
+"Leave the TLS server name blank to use the server’s domain name." = "Оставьте имя TLS пустым, чтобы использовать доменное имя сервера.";
 "Library unavailable" = "Профили недоступны";
 "Licenses" = "Лицензии";
 "Light" = "Светлое";
@@ -176,6 +177,7 @@
 "Review VPN settings" = "Проверить настройки VPN";
 "Review changes" = "Проверка изменений";
 "Review the profiles before saving. Downloading a subscription requires a separate confirmation." = "Проверьте профили перед сохранением. Для загрузки подписки потребуется отдельное подтверждение.";
+"Server name or IPv4 address" = "Доменное имя или IPv4-адрес сервера";
 "SOCKS5" = "SOCKS5";
 "SOCKS5 checks are unavailable for Trojan profiles." = "Проверки SOCKS5 недоступны для профилей Trojan.";
 "SOCKS5 does not encrypt traffic. Saving these changes does not start or switch the VPN." = "SOCKS5 не шифрует трафик. При сохранении VPN не запускается и подключение не меняется.";
@@ -188,9 +190,7 @@
 "Select a profile to check its server." = "Выберите профиль для проверки сервера.";
 "Select profile" = "Выбрать профиль";
 "Sent" = "Отправлено";
-"Server IPv4 address" = "IPv4-адрес сервера";
 "Server name or IP address" = "Имя или IP-адрес сервера";
-"Server names are unavailable. Enter the server’s IPv4 address." = "Имена серверов не поддерживаются. Введите IPv4-адрес сервера.";
 "Server unavailable" = "Сервер недоступен";
 "Settings" = "Настройки";
 "Shadowsocks 2022 is unavailable in this iOS version." = "Shadowsocks 2022 недоступен в этой версии для iOS.";

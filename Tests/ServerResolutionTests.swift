@@ -58,6 +58,14 @@ final class ServerResolutionTests: XCTestCase {
         }
     }
 
+    func testSOCKSProbeSkipsIPv6AndTheResolverForDomainServers() async throws {
+        let resolver = ServerResolution { _ in ["2001:db8::5", "192.0.2.53", "10.77.0.99", "192.0.2.6"] }
+        let result = try await resolver.resolve(server: "relay.example.", dns: "192.0.2.53", ipv4Only: true)
+        XCTAssertEqual(result.address, "192.0.2.6")
+        let v6 = ServerResolution { _ in ["2001:db8::5"] }
+        await expect(.unsafeAddress) { _ = try await v6.resolve(server: "relay.example", ipv4Only: true) }
+    }
+
     func testOnlySelectedAddressGetsAHostRouteAndRetrySkipsDuplicates() async throws {
         let resolver = ServerResolution { _ in
             ["bad", "::1", "fd77::1", "192.0.2.9", "64:ff9b::c000:209", "2001:db8::7", "2001:DB8::7", "192.0.2.8"]

@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import Network
 import NetworkExtension
+import RipdpiConfiguration
 
 /// A diagnostic lookup. Never install these routes in an active tunnel.
 actor ServerResolution {
@@ -43,7 +44,8 @@ actor ServerResolution {
         guard request == route.request else { throw Failure.networkChanged }
     }
 
-    func resolve(server: String, dns: String? = nil, excluding attempted: Set<String> = []) async throws -> Route {
+    func resolve(server: String, dns: String? = nil, excluding attempted: Set<String> = [],
+                 ipv4Only: Bool = false) async throws -> Route {
         try Task.checkCancellation()
         let current = UUID()
         request = current
@@ -67,27 +69,19 @@ actor ServerResolution {
         guard current == request else { throw Failure.networkChanged }
         guard !answers.isEmpty else { throw Failure.unavailable }
         for answer in answers {
+            if ipv4Only && answer.contains(":") { continue }
             guard let key = Self.addressKey(answer), !blocked.contains(key) else { continue }
             return Route(address: answer, prefixLength: answer.contains(":") ? 128 : 32, request: current)
         }
         throw Failure.unsafeAddress
     }
 
+    static func canonicalHostname(_ value: String) -> String? {
+        TunnelConfiguration.canonicalHostname(value)
+    }
+
     private static func isHostname(_ value: String) -> Bool {
-        guard value.utf8.count <= 254 else { return false }
-        let host = value.hasSuffix(".") ? value.dropLast() : value[...]
-        if host.lowercased() == "localhost" { return true }
-        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard host.utf8.count <= 253, labels.count >= 2,
-              labels.last?.utf8.contains(where: { (65...90).contains($0) || (97...122).contains($0) }) == true else {
-            return false
-        }
-        var numeric = in_addr()
-        guard inet_aton(String(host), &numeric) == 0 else { return false }
-        return labels.allSatisfy { label in
-            (1...63).contains(label.utf8.count) && label.first != "-" && label.last != "-" &&
-                label.utf8.allSatisfy { (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }
-        }
+        ["localhost", "localhost."].contains(value.lowercased()) || canonicalHostname(value) != nil
     }
 
     private static func isLiteral(_ value: String) -> Bool {

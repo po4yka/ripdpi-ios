@@ -13,9 +13,8 @@ enum ProfileImportError: String, LocalizedError {
         case .credentials: String(localized: "This version cannot use SOCKS5 credentials. Choose a server without authentication.")
         case .udpDisabled: String(localized: "The tunnel needs UDP. This profile disables it.")
         case .unsupportedField: String(localized: "The profile contains unsupported settings. Nothing was imported.")
-        case .hostname: String(localized: "Server names are unavailable. Enter the server’s IPv4 address.")
+        case .hostname, .invalidAddress: String(localized: "Enter a valid server name or IPv4 address.")
         case .ipv6: String(localized: "An IPv6 server address is unavailable. Use an IPv4 server.")
-        case .invalidAddress: String(localized: "Enter a valid IPv4 server address.")
         case .invalidDNS: String(localized: "Enter a valid IPv4 DNS address that differs from the server address.")
         case .invalidPort: String(localized: "Enter a port from 1 to 65535.")
         case .duplicateEndpoint: String(localized: "The import contains the same server and port more than once.")
@@ -33,11 +32,13 @@ struct ProfileCapabilities: Equatable {
     let available: Set<Feature>
     let reason: ProfileImportError?
 
-    init(schemaVersion: Int = 2, reason: ProfileImportError?, transport: Profile.Transport = .socks5) {
+    init(schemaVersion: Int = 2, reason: ProfileImportError?, transport: Profile.Transport = .socks5,
+         usesServerName: Bool = false) {
         self.schemaVersion = schemaVersion
         self.reason = reason
         var features: Set<Feature> = [.tcp, .udp, .dns]
         if transport == .trojan { features.insert(.credentials) }
+        if usesServerName { features.insert(.serverName) }
         switch reason {
         case .credentials: features.insert(.credentials)
         case .hostname: features.insert(.serverName)
@@ -68,10 +69,13 @@ extension Profile {
     }
 
     var capabilities: ProfileCapabilities {
-        #if !DEBUG
-        if transport == .trojan { return ProfileCapabilities(schemaVersion: schemaVersion, reason: .unsupportedProtocol, transport: transport) }
+        #if DEBUG
+        let reason = importIssue
+        #else
+        let reason = transport == .trojan ? ProfileImportError.unsupportedProtocol : importIssue
         #endif
-        return ProfileCapabilities(schemaVersion: schemaVersion, reason: importIssue, transport: transport)
+        return ProfileCapabilities(schemaVersion: schemaVersion, reason: reason, transport: transport,
+                                   usesServerName: ServerResolution.canonicalHostname(server) != nil)
     }
 }
 
@@ -117,6 +121,7 @@ enum ProfileImport {
     static func validate(_ profile: Profile) throws -> Profile {
         var profile = profile
         profile.name = try libraryName(profile.name)
+        profile.server = ServerResolution.canonicalHostname(profile.server) ?? profile.server
         if let issue = profile.importIssue { throw issue }
         _ = try profile.validatedProtocol()
         return profile
@@ -126,7 +131,7 @@ enum ProfileImport {
         guard (1...65535).contains(port) else { return .invalidPort }
         if server.contains(":") { return .ipv6 }
         if server.utf8.contains(where: { (65...90).contains($0) || (97...122).contains($0) }) {
-            return .hostname
+            return ServerResolution.canonicalHostname(server) == nil ? .hostname : nil
         }
         guard let address = IPv4Address(server), address.rawValue.map({ String($0) }).joined(separator: ".") == server,
               let first = address.rawValue.first, (1..<224).contains(first), server != "10.77.0.1" else {
@@ -148,8 +153,9 @@ enum ProfileImport {
         func append(_ server: String, _ port: Int, _ label: String?, _ secret: TrojanSecret?) throws {
             try Task.checkCancellation()
             guard result.profiles.count < SubscriptionFeed.profileLimit else { throw LibraryError.capacity }
-            var profile = Profile(name: "", server: server, port: port, dns: dns, subscriptionID: source)
             if let issue = endpointError(server, port) { throw issue }
+            let host = ServerResolution.canonicalHostname(server) ?? server
+            var profile = Profile(name: "", server: host, port: port, dns: dns, subscriptionID: source)
             guard seen.insert(profile.endpoint).inserted else { throw ProfileImportError.duplicateEndpoint }
             if let old = prior[profile.endpoint] {
                 profile.id = old.id
@@ -190,7 +196,8 @@ enum ProfileImport {
     }
 
     private static func displayName(_ label: String?, endpoint: String, secret: TrojanSecret?) throws -> String {
-        guard let label else { return endpoint }
+        let fallback = endpoint.count > 80 ? String(endpoint.prefix(79)) + "…" : endpoint
+        guard let label else { return fallback }
         // A tag can repeat a share link, even on another transport. Decode only for
         // inspection so ordinary names retain their literal percent signs.
         func privateValue(_ value: String) -> Bool {
@@ -198,7 +205,7 @@ enum ProfileImport {
             guard let secret else { return false }
             return value.contains(secret.password) || value.range(of: secret.serverName, options: .caseInsensitive) != nil
         }
-        if privateValue(label) || label.removingPercentEncoding.map(privateValue) == true { return endpoint }
+        if privateValue(label) || label.removingPercentEncoding.map(privateValue) == true { return fallback }
         return try libraryName(label)
     }
 
@@ -261,7 +268,8 @@ enum ProfileImport {
         let digits = authority[authority.index(after: colon)...]
         guard digits.utf8.count <= 5, let port = Int(digits), digits == String(port) else { throw ProfileImportError.invalidPort }
         let server = String(authority[..<colon])
-        let secret = password.map { TrojanSecret(serverName: tlsName ?? server, password: $0) }
+        let secret = password.map { TrojanSecret(serverName: tlsName ?? ServerResolution.canonicalHostname(server) ?? server,
+                                                 password: $0) }
         try append(server, port, label, secret)
     }
 

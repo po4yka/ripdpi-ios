@@ -71,10 +71,18 @@ struct ProfileEditor: View {
         return review != nil || request != nil
     }
 
+    #if DEBUG
+    private var tlsName: String {
+        let explicit = serverName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !explicit.isEmpty { return explicit }
+        return ServerResolution.canonicalHostname(server.trimmingCharacters(in: .whitespacesAndNewlines)) ?? ""
+    }
+    #endif
+
     private var blocked: Bool {
         #if DEBUG
         if trojan {
-            return serverName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty
+            return tlsName.isEmpty || password.isEmpty
         }
         #endif
         guard case .batch = review else { return false }
@@ -177,8 +185,8 @@ struct ProfileEditor: View {
                     .accessibilityLabel("Transport")
                     .accessibilityValue("Trojan")
                 LabeledContent("Name", value: profile.name)
-                LabeledContent("Server IPv4 address", value: profile.endpoint)
-                LabeledContent("TLS server name", value: serverName)
+                LabeledContent("Server name or IPv4 address", value: profile.endpoint)
+                LabeledContent("TLS server name", value: tlsName)
                 LabeledContent("DNS", value: profile.dns)
                 if !review.conflicts(in: library.profiles).isEmpty {
                     Label("Another profile uses this server and port.", systemImage: "exclamationmark.triangle")
@@ -226,8 +234,8 @@ struct ProfileEditor: View {
                     .textInputAutocapitalization(.words)
             }
             if case .manual = editor {
-                TextField("Server IPv4 address", text: $server)
-                    .keyboardType(.numbersAndPunctuation).accessibilityIdentifier("server")
+                TextField("Server name or IPv4 address", text: $server)
+                    .textInputAutocapitalization(.never).keyboardType(.URL).accessibilityIdentifier("server")
                 LabeledContent("Port") {
                     TextField("Port", text: $port)
                         .accessibilityIdentifier("port")
@@ -255,7 +263,14 @@ struct ProfileEditor: View {
                 .keyboardType(.numbersAndPunctuation).accessibilityIdentifier("dns")
         } footer: {
             if case .manual = editor {
-                Text(manualHint)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(manualHint)
+                    #if DEBUG
+                    if trojan {
+                        Text("Leave the TLS server name blank to use the server’s domain name.")
+                    }
+                    #endif
+                }
             } else {
                 Text("Review the profiles before saving. Downloading a subscription requires a separate confirmation.")
             }
@@ -308,8 +323,7 @@ struct ProfileEditor: View {
             guard old?.transport != .trojan else { throw LibraryError.managed }
             #if DEBUG
             if trojan {
-                serverName = serverName.trimmingCharacters(in: .whitespacesAndNewlines)
-                do { _ = try TrojanSecret(serverName: serverName, password: password).encoded() }
+                do { _ = try TrojanSecret(serverName: tlsName, password: password).encoded() }
                 catch { throw LibraryError.blocked(String(localized: "Check the TLS server name and password.")) }
             }
             #endif
@@ -353,7 +367,7 @@ struct ProfileEditor: View {
             #if DEBUG
             if trojan {
                 guard case .manual(nil) = editor, old == nil else { throw LibraryError.changed }
-                try await library.saveTrojan(profile, serverName: serverName, password: password)
+                try await library.saveTrojan(profile, serverName: tlsName, password: password)
                 password = ""
                 return
             }

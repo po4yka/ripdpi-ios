@@ -89,6 +89,76 @@ final class ProfileImportTests: XCTestCase {
         XCTAssertEqual(remote.first?.origin, .subscription)
     }
 
+    func testServerNamesAreCanonicalAcrossManualTextJSONAndSubscriptions() async throws {
+        let host = "ReLay.Example."
+        let uri = "socks5://\(host):1080"
+        let expected = "relay.example:1080"
+        let outbound = #"{"outbounds":[{"type":"socks","server":"\#(host)","server_port":1080}]}"#
+        let manual = try ProfileImport.validate(Profile(name: "Manual", server: host, port: 1080, dns: dns))
+        let source = UUID()
+        let feed = SubscriptionFeed()
+        let original = try await feed.parse(Data(uri.utf8), source: source, dns: dns)
+        let updated = try await feed.parse(Data("socks5://relay.example:1080".utf8), source: source,
+                                           dns: dns, previous: original.profiles)
+        XCTAssertEqual(original.profiles, updated.profiles)
+        for profile in [manual, try XCTUnwrap(parse(uri).first), try XCTUnwrap(parse(outbound).first),
+                        try XCTUnwrap(original.profiles.first)] {
+            XCTAssertEqual(profile.endpoint, expected)
+            XCTAssertNil(profile.capabilities.reason)
+            XCTAssertTrue(profile.capabilities.required.contains(.serverName))
+            XCTAssertTrue(profile.capabilities.available.contains(.serverName))
+        }
+        XCTAssertThrowsError(try parse(uri + "\nsocks5://relay.example:1080")) {
+            XCTAssertEqual($0 as? ProfileImportError, .duplicateEndpoint)
+        }
+    }
+
+    func testTrojanDomainIsDefaultTLSNameAndExplicitNameStaysPrivate() throws {
+        let uri = "trojan://private@ReLay.Example.:443"
+        for (suffix, tlsName) in [("", "relay.example"), ("?sni=edge.example", "edge.example")] {
+            let bytes = try ProfileInput.text([uri + suffix])
+            guard case .profiles(let imported) = try ProfileImport.parse(bytes, dns: dns) else { return XCTFail() }
+            let subscription = try ProfileImport.batch(bytes.base64EncodedData(), dns: dns, source: UUID())
+            for batch in [imported, subscription] {
+                let relay = try XCTUnwrap(batch.profiles.first)
+                XCTAssertEqual(relay.endpoint, "relay.example:443")
+                XCTAssertEqual(relay.transport, .trojan)
+                XCTAssertEqual(batch.secrets[relay.id]?.serverName, tlsName)
+                let encoded = try JSONEncoder().encode(relay)
+                XCTAssertNil(encoded.range(of: Data("edge.example".utf8)))
+                XCTAssertNil(encoded.range(of: Data("private".utf8)))
+            }
+        }
+    }
+
+    func testLongServerNameKeepsTheEntireEndpointAndOnlyShortensTheDefaultLabel() throws {
+        let label = String(repeating: "a", count: 63)
+        let host = [label, label, label, String(repeating: "b", count: 61)].joined(separator: ".")
+        let uri = "trojan://fixture@\(host).:443"
+        let batch = try ProfileImport.batch(Data(uri.utf8), dns: dns)
+        let relay = try XCTUnwrap(batch.profiles.first)
+        XCTAssertEqual(relay.server, host)
+        XCTAssertEqual(batch.secrets[relay.id]?.serverName, host)
+        XCTAssertLessThanOrEqual(relay.name.unicodeScalars.count, 80)
+        XCTAssertThrowsError(try parse(uri + "#" + String(repeating: "x", count: 81)))
+        XCTAssertThrowsError(try parse("socks5://\(host)x:1080"))
+    }
+
+    func testInvalidServerNamesAreRejectedBeforeTheyCanBeSavedOrResolved() {
+        for name in ["localhost", "localhost.", "proxy", "proxy..example", "proxy.example..", ".example",
+                     "proxy-.example", "-proxy.example", "proxy_.example", "пример.рф", "proxy.123",
+                     "proxy%2Eexample", "proxy.example/path", "proxy example.org", "0x7f.0x01",
+                     String(repeating: "a", count: 64) + ".example"] {
+            let manual = Profile(name: "Manual", server: name, port: 1080, dns: dns)
+            XCTAssertThrowsError(try ProfileImport.validate(manual), name)
+            for prefix in ["socks5://", "trojan://private@"] {
+                XCTAssertThrowsError(try parse(prefix + name + ":443"), name) { error in
+                    XCTAssertFalse(error.localizedDescription.contains("private"))
+                }
+            }
+        }
+    }
+
     func testUnsupportedSettingsFailBeforeResolverAndRedactInput() throws {
         for (input, reason) in [
             (link + "#One\n" + link + "#Two", ProfileImportError.duplicateEndpoint),
@@ -257,7 +327,7 @@ final class ProfileImportTests: XCTestCase {
                       "user:pass@192.0.2.8:443", "a?insecure=true@192.0.2.8:443", "a#tag@192.0.2.8:443",
                       "a%FF@192.0.2.8:443", "%20@192.0.2.8:443", "a%00@192.0.2.8:443",
                       "a%0A@192.0.2.8:443", "a/b@192.0.2.8:443", "a@192.0.2.8:443/path",
-                      "a@relay.example:443", "a@[2001:db8::1]:443", "a@%3192.0.2.8:443",
+                      "a@relay..example:443", "a@[2001:db8::1]:443", "a@%3192.0.2.8:443",
                       "a@127.1:443", "a@192.0.2.8:0443", "a@192.0.2.8:65536", "a@192.0.2.8:0",
                       "a@192.0.2.8", "a@192.0.2.8:443#bad%FF", "\(oversized)@192.0.2.8:443"] {
             XCTAssertThrowsError(try ProfileImport.batch(Data(("trojan://" + value).utf8), dns: dns))

@@ -141,7 +141,7 @@ final class ProfileJourneyTests: XCTestCase {
         let link = app.secureTextFields["importLink"]
         XCTAssertTrue(link.waitForExistence(timeout: 5))
         link.tap()
-        link.typeText("trojan://Private42@192.0.2.8:443?sni=edge.example#Lab")
+        link.typeText("trojan://Private42@relay.example:443?sni=edge.example#Lab")
         app.buttons["useLink"].tap()
         let dns = app.textFields["dns"]
         XCTAssertTrue(dns.waitForExistence(timeout: 5))
@@ -158,6 +158,7 @@ final class ProfileJourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Lab"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Trojan VPN has not been verified on an iPhone. Use it only for testing."].exists)
         let hierarchy = app.debugDescription
+        XCTAssertTrue(hierarchy.contains("relay.example:443"))
         for text in ["Private42", "edge.example", "trojan://"] {
             XCTAssertFalse(hierarchy.contains(text))
         }
@@ -226,7 +227,7 @@ final class ProfileJourneyTests: XCTestCase {
         field.tap()
         field.typeText(String(name))
         app.textFields["server"].tap()
-        app.textFields["server"].typeText("127.0.0.1")
+        app.textFields["server"].typeText("proxy.example")
         app.buttons["saveProfile"].tap()
         XCTAssertTrue(app.staticTexts["editorError"].waitForExistence(timeout: 5))
         app.textFields["dns"].tap()

@@ -134,6 +134,25 @@
       "dns",
       "serverName"
     ],
+    "available": [
+      "tcp",
+      "udp",
+      "dns",
+      "serverName",
+      "ipv6Traffic"
+    ],
+    "reason": null
+  },
+  {
+    "id": "invalid-server-name",
+    "input": "socks5://relay..example:1080",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns",
+      "serverName"
+    ],
     "available": [],
     "reason": "hostname"
   },
