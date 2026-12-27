@@ -1,6 +1,6 @@
 # RIPDPI for iOS
 
-An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/342630a9039b0230573b1b41670d16b424905bdb/apple/RipdpiKit). It requires iOS 17 or later. The app and both extensions use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
+An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/2a0fbc8299d6ed22e8e8799eae6b6a881a0f6bc8/apple/RipdpiKit). It requires iOS 17 or later. The app and both extensions use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
 
 ## Build and test
 
@@ -14,13 +14,13 @@ scripts/verify.sh
 
 On a machine with a shared build gate, prefix each script with `build-gate --`. Bootstrap checks out the pinned engine and its network dependency under `.build`. It builds a release XCFramework and extracts the Swift package. Run it again when the revision changes. Verification checks the revision, builds the unsigned device app and runs the tests with a separate simulator bundle ID. Set `RIPDPI_IOS_SIMULATOR` to the UUID of an available iPhone simulator to select one.
 
-The host uses `RipdpiConfiguration` to validate profiles. Only the packet tunnel extension links the Rust engine. CI checks the Apple dependency graph for security advisories and tests the release archive with a local SOCKS5 server. To run the archive tests after bootstrap, use `bash .build/RIPDPI/scripts/native/ios-test.sh`.
+The host uses `RipdpiConfiguration` to validate profiles. Only the packet tunnel extension links the Rust engine. CI checks the Apple dependency graph for security advisories and tests the release archive with local SOCKS5 and Trojan servers. To run the archive tests after bootstrap, use `bash .build/RIPDPI/scripts/native/ios-test.sh`.
 
 Open `RIPDPI.xcodeproj`. The checked-in project builds without XcodeGen. To change targets or source membership, edit `project.yml` and regenerate with XcodeGen 2.49.1. For device builds set a unique `RIPDPI_BUNDLE_ID` and the same signing team for all three targets. Enable Packet Tunnel for the host and PacketTunnel. Register `group.<RIPDPI_BUNDLE_ID>.imports` for the host and ShareExtension only. Use the expanded base bundle ID in the group name. Enable Keychain Sharing for the host and PacketTunnel only. Keep each target's private group first and add `$(AppIdentifierPrefix)$(RIPDPI_BUNDLE_ID).sessions` second. Update the three provisioning profiles before installation. The simulator supports the profile library, settings and diagnostics. It cannot verify a system VPN connection. For the device procedure, see [Device acceptance](DEVICE-ACCEPTANCE.md).
 
 ## Profiles and data
 
-The current engine accepts a numeric IPv4 SOCKS5 server with UDP support, no authentication and a separate IPv4 DNS resolver. The UDP relay must use the SOCKS5 server address. It can use a different port. SOCKS5 does not encrypt traffic. Use a trusted server and network. The provider requests default IPv4 and IPv6 routes and excludes the proxy address.
+The Release build accepts a numeric IPv4 SOCKS5 server with UDP support, no authentication and a separate IPv4 DNS resolver. The UDP relay must use the SOCKS5 server address. It can use a different port. SOCKS5 does not encrypt traffic. Use a trusted server and network. The provider requests default IPv4 and IPv6 routes and excludes the proxy address.
 
 Add a profile manually or choose **Import profiles**. Enter a link, tap Paste, select a TXT, JSON or CONF file, scan a QR code or select a QR image. You can also share a link, text item or file to RIPDPI. Open the app within five minutes to review it. The share extension stores one pending item in a protected file excluded from backups. The next read consumes the file. The next read or write discards an expired item. The packet tunnel has no access to the import group. If the app stops while reading a shared item, share it again. The app does not replay a claimed item.
 
@@ -34,7 +34,17 @@ The app encrypts profiles and subscription links with a device-only Keychain key
 
 The app shows the profile installed in iOS separately from the next selection in RIPDPI. A selected profile does not replace a system configuration until the app saves it during connection. Only a connected configuration with a matching revision and endpoint has the **In use** label.
 
-The library key stays in the private host group. The session Keychain prototype stores a separate item bound to a profile ID, revision, endpoint, DNS address and random reference. Revocation invalidates the old reference. The reader is part of both targets. The current provider does not accept credentials. Its startup and message handlers belong to the pinned engine. A signed cross-process check remains necessary.
+The library key stays in the private host group. A confirmed reset also removes credentials from the session service. The share extension has no access to these groups.
+
+### Trojan and profile recovery in Debug builds
+
+Use **Profiles → Add profile → Trojan** on a signed test build. Enter a numeric IPv4 server, a port, an ASCII TLS name, a password and a different IPv4 resolver. The client uses the bundled Mozilla roots. It does not accept a custom CA from the profile. The library and the VPN configuration contain an opaque reference. The TLS name and password are in a separate Keychain item bound to that reference, the profile ID, revision, server, port and DNS address. Each worker must read the item again. A locked or revoked item stops startup. Delete the profile to revoke its credentials. To change credentials, create a new profile.
+
+The packet engine sends TCP and UDP, including DNS, over Trojan TLS. It does not start a local listener. Neither engine readiness nor the VPN status confirms authentication. Release builds reject Trojan startup, including requests from iOS Settings. File, QR and subscription import still accept only the SOCKS5 formats above.
+
+To test a switch, connect profile A. In **Diagnostics → Check HTTPS response**, enter a controlled URL and its exact expected response, select B and confirm. The app checks A before disconnecting. It checks B after startup. If the second check or startup fails, the app tries to restore A and checks A again. Each check requires traffic in both directions on the same worker and a stable network path. The test server sees the request. A matching response and increased counters cannot prove the route. Traffic can leave the VPN during the switch.
+
+**Stop switching** cancels the attempt. After an interruption, use **Restore previous profile** and confirm a new check. The app never restarts a VPN automatically on launch. The protected local recovery file stores profile IDs, revisions, sleep settings and a digest of each credential reference, if present. It contains no credentials, server addresses or test response. **Forget recovery** deletes the recovery file. It does not change the system VPN configuration.
 
 If iOS cannot read the VPN configuration, reload it in Settings. Remove duplicate or invalid entries individually. If the profile key is missing or the encrypted file is damaged, you can disconnect and remove the VPN configuration from the recovery screen. A confirmed reset permanently deletes the unreadable library. The app does not offer a reset when the key is temporarily unavailable or the file needs a newer app version.
 
@@ -52,10 +62,14 @@ The extension observes up to 128 outstanding single-question UDP requests to the
 
 Packet counters measure local transfers. Queue drops refer to the current worker. The share sheet exports network type, connection state, available counters, measurements and fixed failure labels. It omits worker IDs, event times, profile names, addresses, DNS questions and subscription links. Open Settings to read the privacy policy and license offline.
 
-## Isolated Trojan checks
+## Packet and stream tests
+
+After bootstrap, run `bash .build/RIPDPI/scripts/native/ios-test.sh` to test the packaged engine. The simulator sends an IP datagram through the Swift wrapper and the Rust packet engine to a local TLS server and UDP echo target. The network repository at `v0.5.11` tests TCP, UDP and a DNS response from a controlled TLS peer with `cargo test --locked -p ripdpi-tunnel-core --test trojan`.
+
+### Isolated stream checks
 
 After bootstrap, set `RIPDPI_IOS_SIMULATOR` to the test iPhone simulator UUID and run `scripts/verify-trojan.sh`. Use the build gate on a shared Mac. This separate check runs the pinned Rust tests, links the upstream proof for an unsigned device build and exercises TLS over loopback in the simulator. It also checks a wrong server name, a wrong password followed by a successful connection and eight independent open sessions. The proof does not run inside PacketTunnel. These checks do not verify UDP, DNS or system VPN routing.
 
 ## Upstream materials
 
-RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/342630a9039b0230573b1b41670d16b424905bdb/LICENSING.md).
+RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/2a0fbc8299d6ed22e8e8799eae6b6a881a0f6bc8/LICENSING.md).

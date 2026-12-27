@@ -1,4 +1,4 @@
-# Device acceptance for 0.2.0
+# Device acceptance for 0.3.0
 
 Use a controlled network, a test DNS resolver and an unauthenticated SOCKS5 server that supports UDP. Keep the server private. Do not use production traffic. Test the oldest available supported iPhone and a current model. Include iOS 17 when available.
 
@@ -37,6 +37,31 @@ Use the same device, route, payload and thermal conditions for comparison. Run 3
 Use Instruments on the extension to measure idle and peak physical footprint, energy and open descriptors. Compare idle values before and after the run. Record queue drops per worker, discarded packets, failed stops and unexpected terminations. Measure throughput with a file of known size on a controlled HTTPS endpoint without redirects or compression. Divide payload bytes by elapsed seconds. Compare with the direct test on the same network.
 
 Investigate crashes, sustained resource growth, lost Stop requests and unexpected routing before release. Set resource budgets from device measurements. Simulator process memory and loopback throughput cannot establish device limits. Remove only the test configuration when finished.
+
+## Signed Debug checks for build 5
+
+This section is pending. Use isolated test credentials and endpoints. Start with a working SOCKS5 profile A and a manual Trojan profile B. Use a trusted TLS certificate and a distinct numeric resolver. Capture server-side evidence. Do not store the password, hostnames, queries or raw packets in the report.
+
+1. Connect B. Check TCP data, UDP replies and DNS answers at the controlled servers. Confirm that the resolver sees packets from the relay. Check for direct DNS traffic and for packets sent through A. Repeat after a Wi-Fi to cellular change.
+2. Test an untrusted certificate, a wrong TLS name and a wrong password separately. Check for payload failure. Stop and start with a valid profile. Check the worker ID and the traffic counters.
+3. Lock the phone before a new worker starts. Verify that the Keychain denies access. Unlock, reconnect and verify traffic. Remove the VPN configuration and delete B. A saved reference must fail after revocation.
+4. Switch A to B in Diagnostics. Compare the exact HTTPS body and server observations. Repeat with failure before the save, during startup and after connection. Verify restoration of A and its sleep setting. Make both checks fail and verify the warning.
+5. Stop during each transition, including rollback. Confirm that no late connection survives. Terminate the host after saving B. Reopen the app and confirm that only an explicit restore can start A. Check stale revisions and a missing profile.
+6. Install Release and confirm that a Trojan configuration cannot start from the app or Settings. Verify that an unrelated SOCKS5 profile still works.
+
+## Local reference for build 5
+
+The unsigned 0.3.0 build uses RIPDPI `2a0fbc8299d6ed22e8e8799eae6b6a881a0f6bc8`
+and network v0.5.11 (`c4a7ec99fec17ffd8c43345aa6c78f65bc6ab1b5`).
+Xcode 27.3 built the app and both extensions for iPhone. Only PacketTunnel
+linked the packet engine. On the iPhone 18 Pro simulator with iOS 27.3,
+126 app tests, 6 UI tests and 25 archive tests passed.
+
+The local TLS tests sent TCP, UDP and DNS packets through the Rust engine.
+The simulator sent UDP through the Swift interface and checked that a restart
+requires a new credential lookup. The 13 switch tests covered recovery,
+cancellation and late start events. They did not run a system VPN.
+The signed checks above remain open.
 
 ## Local reference for build 4
 
