@@ -4,12 +4,12 @@ import Network
 struct SOCKSProbe: Sendable {
     typealias Outcome = ServerCheck.Outcome
 
-    let server: IPv4Address
+    let server: NWEndpoint.Host
     let port: NWEndpoint.Port
     let timeout: Duration
 
     func openControl() -> NWConnection {
-        let connection = NWConnection(host: .ipv4(server), port: port, using: .tcp)
+        let connection = NWConnection(host: server, port: port, using: .tcp)
         connection.start(queue: .global(qos: .userInitiated))
         return connection
     }
@@ -76,21 +76,30 @@ struct SOCKSProbe: Sendable {
     }
 
     func associate(_ connection: NWConnection) async throws -> NWEndpoint.Port {
-        try await connection.sendProbe(Data([5, 3, 0, 1, 0, 0, 0, 0, 0, 0]))
+        let peer: Data
+        switch server {
+        case .ipv4(let ip): peer = ip.rawValue
+        case .ipv6(let ip): peer = ip.rawValue
+        default: throw Outcome.unavailable
+        }
+        let request = Data([5, 3, 0, peer.count == 16 ? 4 : 1]) + Data(count: peer.count + 2)
+        try await connection.sendProbe(request)
         let (kind, address, port) = try await reply(connection)
         guard port != 0, let relay = NWEndpoint.Port(rawValue: port) else { throw Outcome.invalidReply }
         // Match the tunnel's route policy. Never resolve a relay name or contact a different host.
         switch kind {
-        case 1 where address == server.rawValue || address == Data(repeating: 0, count: 4):
+        case 1 where address == peer || address == Data(repeating: 0, count: 4):
             return relay
-        case 4 where address == Data(repeating: 0, count: 16):
+        case 4 where address == peer || address == Data(repeating: 0, count: 16):
             return relay
         case 3:
             guard let host = String(data: address, encoding: .utf8) else { throw Outcome.invalidReply }
-            let aliases = ["localhost", "localhost.", "0.0.0.0", server.rawValue.map(String.init).joined(separator: ".")]
+            let aliases = ["localhost", "localhost.", "0.0.0.0"]
+            let samePeer = !host.contains("%") && !host.utf8.contains(0) &&
+                (IPv6Address(host)?.rawValue == peer || peer.count == 4 && peer.map(String.init).joined(separator: ".") == host)
             let unspecified = host.allSatisfy { "0:.".contains($0) }
                 && IPv6Address(host)?.rawValue == Data(repeating: 0, count: 16)
-            guard unspecified || aliases.contains(host.lowercased()) else { throw Outcome.relayMismatch }
+            guard unspecified || samePeer || aliases.contains(host.lowercased()) else { throw Outcome.relayMismatch }
             return relay
         default:
             throw Outcome.relayMismatch

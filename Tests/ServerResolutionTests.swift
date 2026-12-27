@@ -58,12 +58,15 @@ final class ServerResolutionTests: XCTestCase {
         }
     }
 
-    func testSOCKSProbeSkipsIPv6AndTheResolverForDomainServers() async throws {
+    func testMixedAnswersKeepBothFamiliesAndSkipTheResolver() async throws {
         let resolver = ServerResolution { _ in ["2001:db8::5", "192.0.2.53", "10.77.0.99", "192.0.2.6"] }
-        let result = try await resolver.resolve(server: "relay.example.", dns: "192.0.2.53", ipv4Only: true)
-        XCTAssertEqual(result.address, "192.0.2.6")
-        let v6 = ServerResolution { _ in ["2001:db8::5"] }
-        await expect(.unsafeAddress) { _ = try await v6.resolve(server: "relay.example", ipv4Only: true) }
+        let results = try await resolver.routes(server: "relay.example.", dns: "192.0.2.53")
+        XCTAssertEqual(results.map(\.address), ["2001:db8::5", "192.0.2.6"])
+        let v6 = ServerResolution { _ in ["2001:db8::5", "2001:DB8:0:0::5", "64:ff9b::c000:235"] }
+        let routes = try await v6.routes(server: "relay.example", dns: "192.0.2.53")
+        XCTAssertEqual(routes.map(\.address), ["2001:db8::5"])
+        await v6.networkChanged()
+        await expect(.networkChanged) { try await v6.validate(routes[0]) }
     }
 
     func testOnlySelectedAddressGetsAHostRouteAndRetrySkipsDuplicates() async throws {

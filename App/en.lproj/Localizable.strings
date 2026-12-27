@@ -18,6 +18,7 @@
 "Cancel" = "Cancel";
 "Cancel check" = "Cancel check";
 "Candidate address" = "Candidate address";
+"Candidate route" = "Candidate route";
 "Cannot read the shared item. Share it again or choose a file." = "Cannot read the shared item. Share it again or choose a file.";
 "Cannot update profiles" = "Cannot update profiles";
 "Cellular" = "Cellular";
@@ -213,6 +214,7 @@
 "System" = "System";
 "System VPN" = "System VPN";
 "TCP to DNS" = "TCP to DNS";
+"This choice applies only to this check. The VPN selects an address when it starts." = "This choice applies only to this check. The VPN selects an address when it starts.";
 "TLS server name or password changed." = "TLS server name or password changed.";
 "TLS server name" = "TLS server name";
 "The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust." = "The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust.";
@@ -281,6 +283,7 @@
 "VPN status does not confirm that the server can forward traffic." = "VPN status does not confirm that the server can forward traffic.";
 "Version" = "Version";
 "Wait for the VPN settings to finish updating." = "Wait for the VPN settings to finish updating.";
+"When DNS returns several usable addresses, RIPDPI may test TCP connections to them before it starts the VPN or checks the server. These tests send no passwords or app data. The VPN excludes only the selected server address from its routes." = "When DNS returns several usable addresses, RIPDPI may test TCP connections to them before it starts the VPN or checks the server. These tests send no passwords or app data. The VPN excludes only the selected server address from its routes.";
 "When you import or refresh a subscription, the provider receives the URL and your network address. This includes daily requests if you enable automatic refresh. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy." = "When you import or refresh a subscription, the provider receives the URL and your network address. This includes daily requests if you enable automatic refresh. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy.";
 "Wi-Fi" = "Wi-Fi";
 "Your saved profiles and subscriptions will remain on this device." = "Your saved profiles and subscriptions will remain on this device.";

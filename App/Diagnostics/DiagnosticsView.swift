@@ -180,7 +180,7 @@ struct DiagnosticsView: View {
         .task(id: check.request) {
             guard let request = check.request, let profile, profile.transport == .socks5 else { return }
             let result = await ServerCheck.run(server: profile.server, port: profile.port,
-                                               dns: request.includeDNS ? profile.dns : nil)
+                                               dns: profile.dns, includeDNS: request.includeDNS)
             guard !Task.isCancelled else { return }
             guard check.request == request else { return }
             check.finish(result, for: request)

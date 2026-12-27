@@ -13,7 +13,8 @@ struct NetworkChecksView: View {
     @State private var expected = ""
     @State private var resolver = ServerResolution()
     @State private var pending: Task<Void, Never>?
-    @State private var resolved: String?
+    @State private var answers = [ServerResolution.Route]()
+    @State private var selectedAddress = ""
     @State private var bytes: Int?
     @State private var lookupError: LocalizedStringKey?
     @State private var checkError: LocalizedStringKey?
@@ -25,16 +26,33 @@ struct NetworkChecksView: View {
                 TextField("Server name or IP address", text: $server)
                     .keyboardType(.URL).accessibilityIdentifier("lookupServer")
                     .disabled(pending != nil)
-                    .onChange(of: server) { resolved = nil; lookupError = nil }
+                    .onChange(of: server) { clearAnswers() }
                 Text("The system resolver may send the name to a DNS server. This check does not add a route or change the VPN.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button("Resolve") { resolve() }
                     .disabled(server.isEmpty || pending != nil).accessibilityIdentifier("resolveServer")
-                if let resolved {
-                    LabeledContent("Candidate address", value: resolved)
+                if answers.count > 1 {
+                    Picker("Candidate address", selection: $selectedAddress) {
+                        ForEach(answers, id: \.address) { answer in
+                            Text(verbatim: answer.address).monospacedDigit().tag(answer.address)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("resolvedAddresses")
+                    .privacySensitive()
+                    if let route = answers.first(where: { $0.address == selectedAddress }) {
+                        LabeledContent("Candidate route") {
+                            Text(verbatim: "\(route.address)/\(route.prefixLength)")
+                                .monospacedDigit().textSelection(.enabled).privacySensitive()
+                        }
+                    }
+                    Text("This choice applies only to this check. The VPN selects an address when it starts.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else if let answer = answers.first?.address {
+                    LabeledContent("Candidate address", value: answer)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("resolvedServer")
-                        .accessibilityLabel("Candidate address").accessibilityValue(resolved)
+                        .accessibilityLabel("Candidate address").accessibilityValue(answer)
                         .privacySensitive()
                 }
                 if let lookupError { Text(lookupError).foregroundStyle(.red) }
@@ -98,12 +116,17 @@ struct NetworkChecksView: View {
         .onDisappear { reset() }
     }
 
+    private func clearAnswers() {
+        answers = []
+        selectedAddress = ""
+        lookupError = nil
+    }
+
     private func reset() {
         pending?.cancel()
         pending = nil
         confirming = false
-        resolved = nil
-        lookupError = nil
+        clearAnswers()
         bytes = nil
         checkError = nil
         let previous = resolver
@@ -113,15 +136,16 @@ struct NetworkChecksView: View {
 
     private func resolve() {
         guard pending == nil else { return }
-        resolved = nil
-        lookupError = nil
+        clearAnswers()
         pending = Task { @MainActor [server, dns, resolver] in
             defer { if !Task.isCancelled { pending = nil } }
             do {
-                let route = try await resolver.resolve(server: server, dns: dns)
-                try await resolver.validate(route)
+                let routes = try await resolver.routes(server: server, dns: dns)
+                guard let first = routes.first else { throw ServerResolution.Failure.unsafeAddress }
+                try await resolver.validate(first)
                 try Task.checkCancellation()
-                resolved = route.address
+                selectedAddress = first.address
+                answers = routes
             } catch {
                 guard !Task.isCancelled else { return }
                 switch error as? ServerResolution.Failure {

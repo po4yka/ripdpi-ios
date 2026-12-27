@@ -14,11 +14,11 @@ final class ProfileJourneyTests: XCTestCase {
         let field = app.textFields["lookupServer"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
-        field.typeText("192.0.2.12")
+        field.typeText("2001:db8::12")
         app.buttons["resolveServer"].tap()
         let result = app.descendants(matching: .any)["resolvedServer"]
         XCTAssertTrue(result.waitForExistence(timeout: 5))
-        XCTAssertEqual(result.value as? String, "192.0.2.12")
+        XCTAssertEqual(result.value as? String, "2001:db8::12")
         app.swipeUp()
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.lifetime = .keepAlways

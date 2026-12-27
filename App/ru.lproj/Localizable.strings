@@ -18,6 +18,7 @@
 "Cancel" = "Отмена";
 "Cancel check" = "Отменить проверку";
 "Candidate address" = "Возможный адрес";
+"Candidate route" = "Возможный маршрут";
 "Cannot read the shared item. Share it again or choose a file." = "Не удалось прочитать данные. Отправьте их ещё раз или выберите файл.";
 "Cannot update profiles" = "Не удалось обновить профили";
 "Cellular" = "Сотовая сеть";
@@ -213,6 +214,7 @@
 "System" = "Как в системе";
 "System VPN" = "Системный VPN";
 "TCP to DNS" = "TCP до DNS-сервера";
+"This choice applies only to this check. The VPN selects an address when it starts." = "Выбор действует только для этой проверки. При запуске VPN выберет адрес самостоятельно.";
 "TLS server name or password changed." = "Изменилось имя сервера TLS или пароль.";
 "TLS server name" = "Имя сервера TLS";
 "The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust." = "Сервер Trojan видит адреса назначения. DNS-сервер получает запросы доменных имён. Выбирайте только доверенные сервисы.";
@@ -281,6 +283,7 @@
 "VPN status does not confirm that the server can forward traffic." = "Статус VPN не гарантирует, что сервер передаёт трафик.";
 "Version" = "Версия";
 "Wait for the VPN settings to finish updating." = "Дождитесь завершения обновления настроек VPN.";
+"When DNS returns several usable addresses, RIPDPI may test TCP connections to them before it starts the VPN or checks the server. These tests send no passwords or app data. The VPN excludes only the selected server address from its routes." = "Если DNS вернёт несколько подходящих адресов, RIPDPI может проверить TCP-соединения с ними перед запуском VPN или проверкой сервера. При этом RIPDPI не отправляет пароли и данные приложения. Из маршрутов VPN исключается только выбранный адрес сервера.";
 "When you import or refresh a subscription, the provider receives the URL and your network address. This includes daily requests if you enable automatic refresh. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy." = "При импорте или обновлении подписки поставщик получает URL и ваш сетевой адрес. Это относится и к ежедневным запросам, если включено автообновление. Проверка сервера обращается к выбранному прокси. Дополнительная проверка DNS тестирует выбранный резолвер через прокси.";
 "Wi-Fi" = "Wi-Fi";
 "Your saved profiles and subscriptions will remain on this device." = "Сохранённые профили и подписки останутся на устройстве.";
