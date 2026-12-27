@@ -96,3 +96,39 @@ struct ProfileSecretReader: Sendable {
         }
     }
 }
+
+// The TLS identity and password stay together in the session Keychain item.
+// A new identity requires a new reference. The user cannot supply a custom CA.
+struct TrojanSecret: Codable, Equatable {
+    let serverName: String
+    let password: String
+
+    func encoded() throws -> Data {
+        let labels = serverName.split(separator: ".", omittingEmptySubsequences: false)
+        // Network.framework can accept shortened IPv4 literals such as 127.1.
+        // Match the four decimal octets that the TLS client accepts.
+        let ipv4 = labels.count == 4 && labels.allSatisfy { label in
+            guard let octet = UInt8(label) else { return false }
+            return String(octet) == label
+        }
+        guard (1...253).contains(serverName.utf8.count), !password.isEmpty, !password.utf8.contains(0),
+              password.utf8.count <= ProfileSecretReader.limit, labels.allSatisfy({ label in
+                  (1...63).contains(label.utf8.count) && label.first != "-" && label.last != "-" &&
+                      label.utf8.allSatisfy { (65...90).contains($0) || (97...122).contains($0) ||
+                          (48...57).contains($0) || $0 == 45 }
+              }), ipv4 || (IPv4Address(serverName) == nil && labels.last?.contains(where: { $0.isLetter }) == true)
+        else { throw ProfileSecretReader.Failure.invalid }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let data = try encoder.encode(self)
+        guard data.count <= ProfileSecretReader.limit else { throw ProfileSecretReader.Failure.invalid }
+        return data
+    }
+
+    static func resolve(_ binding: ProfileSecretReader.Binding, using reader: ProfileSecretReader) throws -> Self {
+        let data = try reader.read(binding)
+        guard let credentials = try? JSONDecoder().decode(Self.self, from: data),
+              try credentials.encoded() == data else { throw ProfileSecretReader.Failure.invalid }
+        return credentials
+    }
+}

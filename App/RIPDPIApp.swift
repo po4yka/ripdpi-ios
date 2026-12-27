@@ -175,7 +175,7 @@ private struct RootView: View {
     private func load(reset: Bool = false) async {
         loaded = false
         do {
-            if reset { try await library.resetAfterConfirmation() }
+            if reset { try await library.resetAfterConfirmation(sessions: ProfileSecretReader()) }
             else { try await library.load() }
             loadError = nil
             loaded = true

@@ -3,6 +3,7 @@ import NetworkExtension
 import RipdpiConfiguration
 
 struct InstalledTunnel: Equatable {
+    let secretReference: UUID?
     let revision: UInt64
     let id: UUID
     let server: String
@@ -20,6 +21,7 @@ struct InstalledTunnel: Equatable {
         } else {
             revision = 1
         }
+        secretReference = endpoint.trojan?.id
         self.id = id
         server = endpoint.server
         port = endpoint.port
@@ -28,7 +30,8 @@ struct InstalledTunnel: Equatable {
     }
 
     func matches(_ profile: Profile) -> Bool {
-        id == profile.id && revision == profile.revision && server == profile.server && Int(port) == profile.port && dns == profile.dns
+        secretReference == profile.secretReference && (secretReference != nil) == (profile.transport == .trojan) &&
+            id == profile.id && revision == profile.revision && server == profile.server && Int(port) == profile.port && dns == profile.dns
     }
 
     static var providerID: String? { Bundle.main.bundleIdentifier.map { $0 + ".PacketTunnel" } }

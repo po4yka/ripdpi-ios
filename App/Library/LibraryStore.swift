@@ -87,7 +87,34 @@ actor LibraryStore {
         }
     }
 
-    func read() throws -> (LibrarySnapshot, Revision?) {
+    nonisolated var pendingSession: URL { directory.appending(path: "session-change") }
+
+    func read(sessions: ProfileSecretReader? = nil) throws -> (LibrarySnapshot, Revision?) {
+        Self.mutations.lock()
+        defer { Self.mutations.unlock() }
+        let result = try snapshot()
+        try recoverSession(in: result.0, sessions: sessions)
+        return result
+    }
+
+    // A marker contains only an encrypted binding. The committed library decides
+    // whether a credential must survive an interrupted add or deletion.
+    private func recoverSession(in state: LibrarySnapshot, sessions: ProfileSecretReader?) throws {
+        guard FileManager.default.fileExists(atPath: pendingSession.path) else { return }
+        do {
+            let sealed = try AES.GCM.SealedBox(combined: Data(contentsOf: pendingSession))
+            let binding = try ProfileSecretReader.Binding.decode(AES.GCM.open(sealed, using: key(create: false)))
+            if !state.profiles.contains(where: { $0.id == binding.profileID && $0.secretReference == binding.reference }) {
+                let reader = try sessions ?? ProfileSecretReader()
+                try reader.removeSession(binding)
+            }
+            try FileManager.default.removeItem(at: pendingSession)
+        } catch {
+            throw LibraryError.storage
+        }
+    }
+
+    private func snapshot() throws -> (LibrarySnapshot, Revision?) {
         guard let encrypted = try contents() else { return (LibrarySnapshot(), nil) }
         let revision = SHA256.hash(data: encrypted)
         let data: Data
@@ -107,25 +134,31 @@ actor LibraryStore {
         return (snapshot, revision)
     }
 
-    func reset(_ expected: Recovery) throws {
+    func reset(_ expected: Recovery, sessions: ProfileSecretReader? = nil) throws {
         Self.mutations.lock()
         defer { Self.mutations.unlock() }
         // The key or file may have become available while the confirmation was on screen.
         do {
-            _ = try read()
+            _ = try snapshot()
             throw LibraryError.changed
         } catch let current as Recovery {
             guard current == expected else { throw LibraryError.changed }
         }
         try Task.checkCancellation()
         do {
+            // Compare the file revision under the same lock before removing any credentials.
+            try sessions?.removeSessions()
+            if FileManager.default.fileExists(atPath: pendingSession.path) {
+                try FileManager.default.removeItem(at: pendingSession)
+            }
             try FileManager.default.removeItem(at: file)
         } catch {
             throw LibraryError.storage
         }
     }
 
-    func write(_ state: LibrarySnapshot, replacing revision: Revision?) throws -> Revision {
+    func write(_ state: LibrarySnapshot, replacing revision: Revision?,
+               session: ProfileSecretStore.Change? = nil) throws -> Revision {
         try Task.checkCancellation()
         let data = try JSONEncoder().encode(state)
         guard try LibrarySnapshot.decode(data) == state else { throw LibraryError.incompatible }
@@ -143,7 +176,18 @@ actor LibraryStore {
             let key = try key(create: current == nil)
             guard let sealed = try AES.GCM.seal(data, using: key).combined else { throw LibraryError.storage }
             try Task.checkCancellation()
-            try replace(sealed, file)
+            if FileManager.default.fileExists(atPath: pendingSession.path) {
+                try recoverSession(in: snapshot().0, sessions: session?.reader)
+            }
+            if let session {
+                guard let marker = try AES.GCM.seal(session.binding.encoded(), using: key).combined else {
+                    throw LibraryError.storage
+                }
+                try marker.write(to: pendingSession, options: [.atomic, .completeFileProtection])
+                try session.apply { try replace(sealed, file) }
+                // A leftover marker is safe. The next read or write verifies it again.
+                try? FileManager.default.removeItem(at: pendingSession)
+            } else { try replace(sealed, file) }
             return SHA256.hash(data: sealed)
         } catch let error as LibraryError {
             throw error

@@ -219,3 +219,159 @@ final class ProfileSecretStoreTests: XCTestCase {
         }
     }
 }
+
+#if DEBUG
+extension ProfileSecretStoreTests {
+    func testTrojanValidationRejectsEmptyTruncatedAndAmbiguousValues() throws {
+        for name in ["", "a..test", "-a.test", "cover.123", "127.1", "127.0.0.01", "256.1.1.1", "a\0.test", "a.test/path"] {
+            XCTAssertThrowsError(try TrojanSecret(serverName: name, password: "x").encoded(), name)
+        }
+        XCTAssertNoThrow(try TrojanSecret(serverName: "192.0.2.8", password: "x").encoded())
+        for value in ["", "x\0y", String(repeating: "x", count: ProfileSecretReader.limit)] {
+            XCTAssertThrowsError(try TrojanSecret(serverName: "lab.test", password: value).encoded())
+        }
+    }
+
+    @MainActor
+    func testTrojanLibraryAndProviderKeepOnlyBoundReferencesAndRevokeOnDelete() async throws {
+        let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
+        let disk = LibraryStore(directory: directory, account: probe.uuidString)
+        defer {
+            SecItemDelete(disk.keyQuery as CFDictionary)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let library = Library(store: disk)
+        try await library.load()
+        let credentials = TrojanSecret(serverName: "lab.example", password: UUID().uuidString)
+        try await library.saveTrojan(profile, secret: credentials, credentials: store)
+        let saved = try XCTUnwrap(library.selected)
+        XCTAssertEqual(saved.transport, .trojan)
+        XCTAssertTrue(saved.capabilities.required.contains(.credentials))
+        XCTAssertTrue(saved.capabilities.available.contains(.credentials))
+        let binding = try store.binding(for: saved)
+        let config = try InstalledTunnel.configuration(for: saved, disconnectOnSleep: false)
+        let installed = try XCTUnwrap(InstalledTunnel(config))
+        XCTAssertTrue(installed.matches(saved))
+        XCTAssertFalse(installed.matches(profile))
+        let options = try XCTUnwrap(config.providerConfiguration)
+        let plist = try PropertyListSerialization.data(fromPropertyList: options, format: .xml, options: 0)
+        for data in [plist, try JSONEncoder().encode(saved)] {
+            XCTAssertNil(data.range(of: Data(credentials.password.utf8)))
+            XCTAssertNil(data.range(of: Data(credentials.serverName.utf8)))
+        }
+        try await library.load()
+        XCTAssertEqual(library.selected, saved)
+        let provider = try ProfileSecretReader(probe: probe, accessGroup: reader.accessGroup)
+        XCTAssertTrue(try TrojanSecret.resolve(binding, using: provider) == credentials)
+        var wrong = saved
+        wrong.secretReference = UUID()
+        XCTAssertFalse(installed.matches(wrong))
+        XCTAssertThrowsError(try TrojanSecret.resolve(store.binding(for: wrong), using: provider))
+        config.providerConfiguration?.removeValue(forKey: "transport")
+        XCTAssertNil(InstalledTunnel(config))
+        do {
+            try await library.save(profile)
+            XCTFail("A regular edit must not downgrade a Trojan profile")
+        } catch LibraryError.managed {}
+        let broken = LibraryStore(directory: directory, account: probe.uuidString) { _, _ in throw LibraryError.storage }
+        let otherWindow = Library(store: broken)
+        try await otherWindow.load()
+        do {
+            try await otherWindow.deleteProfile(saved.id, credentials: store)
+            XCTFail("The failed write must restore the credential")
+        } catch LibraryError.storage {}
+        XCTAssertTrue(try TrojanSecret.resolve(binding, using: provider) == credentials)
+        try await library.deleteProfile(saved.id, credentials: store)
+        XCTAssertThrowsError(try TrojanSecret.resolve(binding, using: provider))
+        try await library.load()
+        XCTAssertTrue(library.profiles.isEmpty)
+    }
+
+    @MainActor
+    func testFailedTrojanSaveDoesNotLeaveAKeychainItem() async throws {
+        let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
+        let disk = LibraryStore(directory: directory, account: probe.uuidString) { _, _ in throw LibraryError.storage }
+        defer {
+            SecItemDelete(disk.keyQuery as CFDictionary)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let library = Library(store: disk)
+        try await library.load()
+        do {
+            try await library.saveTrojan(profile, secret: .init(serverName: "lab.test", password: "value"),
+                                         credentials: store)
+            XCTFail("The encrypted write must fail")
+        } catch LibraryError.storage {}
+        XCTAssertEqual(SecItemCopyMatching(account(profile) as CFDictionary, nil), errSecItemNotFound)
+        XCTAssertTrue(library.profiles.isEmpty)
+    }
+
+    func testCrashRecoveryUsesTheCommittedLibraryToDecideWhetherToRevoke() async throws {
+        let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
+        let disk = LibraryStore(directory: directory, account: probe.uuidString)
+        defer {
+            SecItemDelete(disk.keyQuery as CFDictionary)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        var linked = profile
+        linked.transport = .trojan
+        linked.secretReference = UUID()
+        let value = try TrojanSecret(serverName: "edge.test", password: "private").encoded()
+        let change = try store.change(for: linked, value: value)
+        var snapshot = LibrarySnapshot()
+        snapshot.profiles = [linked]
+        let failing = LibraryStore(directory: directory, account: probe.uuidString) { _, _ in throw LibraryError.storage }
+        do {
+            _ = try await failing.write(snapshot, replacing: nil, session: change)
+            XCTFail("The failing write must leave a recovery marker")
+        } catch LibraryError.storage {}
+        let marker = try Data(contentsOf: disk.pendingSession)
+        XCTAssertNil(marker.range(of: Data(profile.server.utf8)))
+        XCTAssertNil(marker.range(of: value))
+        // Recreate the exact on-disk state after the app exits between Add and Replace.
+        try change.apply {}
+        XCTAssertEqual(try reader.read(change.binding), value)
+        _ = try await disk.read(sessions: reader)
+        XCTAssertThrowsError(try reader.read(change.binding))
+        let revision = try await disk.write(snapshot, replacing: nil, session: change)
+        // A marker left after a successful commit must not revoke the active reference.
+        try marker.write(to: disk.pendingSession)
+        _ = try await disk.read(sessions: reader)
+        XCTAssertEqual(try reader.read(change.binding), value)
+        // A deletion committed before the process exits must finish revocation.
+        _ = try await disk.write(LibrarySnapshot(), replacing: revision)
+        try marker.write(to: disk.pendingSession)
+        _ = try await disk.read(sessions: reader)
+        XCTAssertThrowsError(try reader.read(change.binding))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: disk.pendingSession.path))
+    }
+
+    func testSessionResetOnlyClearsTheExactServiceAfterRevisionCheck() async throws {
+        let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
+        let disk = LibraryStore(directory: directory, account: probe.uuidString)
+        let separate = try ProfileSecretReader(probe: UUID(), accessGroup: reader.accessGroup)
+        defer {
+            try? separate.removeSessions()
+            SecItemDelete(disk.keyQuery as CFDictionary)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let saved = try await store.store(secret, for: profile)
+        let binding = try store.binding(for: saved)
+        let second = try await ProfileSecretStore(reader: separate).store(secret, for: other)
+        let secondBinding = try store.binding(for: second)
+        _ = try await disk.write(LibrarySnapshot(), replacing: nil)
+        try Data([1]).write(to: disk.file)
+        let first: LibraryStore.Recovery
+        do { _ = try await disk.read(); return XCTFail("Damaged file was accepted") }
+        catch let failure as LibraryStore.Recovery { first = failure }
+        try Data([2]).write(to: disk.file)
+        do { try await disk.reset(first, sessions: reader); XCTFail("Reset ignored the changed file") }
+        catch LibraryError.changed {}
+        XCTAssertNoThrow(try reader.read(binding))
+        do { _ = try await disk.read(); XCTFail("Damaged file was accepted") }
+        catch let failure as LibraryStore.Recovery { try await disk.reset(failure, sessions: reader) }
+        XCTAssertThrowsError(try reader.read(binding))
+        XCTAssertTrue(try separate.read(secondBinding) == secret)
+    }
+}
+#endif

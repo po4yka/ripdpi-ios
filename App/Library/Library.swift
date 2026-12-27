@@ -40,7 +40,7 @@ func libraryName(_ input: String) throws -> String {
 
 struct Profile: Identifiable, Codable, Equatable {
     enum Origin: String, Codable { case manual, imported, subscription }
-    enum Transport: String, Codable { case socks5 }
+    enum Transport: String, Codable { case socks5, trojan }
     enum RoutePolicy: String, Codable { case defaultRoutes }
 
     var id: UUID
@@ -76,12 +76,22 @@ struct Profile: Identifiable, Codable, Equatable {
     }
 
     func validatedProtocol() throws -> NETunnelProviderProtocol {
-        guard schemaVersion == 2, revision > 0, secretReference == nil, (origin == .subscription) == (subscriptionID != nil) else {
+        guard schemaVersion == 2, revision > 0, (origin == .subscription) == (subscriptionID != nil) else {
             throw LibraryError.profile
         }
         let config = NETunnelProviderProtocol()
         config.serverAddress = server
         config.providerConfiguration = ["port": port, "dns": dns]
+        switch transport {
+        case .socks5:
+            guard secretReference == nil else { throw LibraryError.profile }
+        case .trojan:
+            guard let secretReference, origin == .manual else { throw LibraryError.profile }
+            config.providerConfiguration?["transport"] = transport.rawValue
+            config.providerConfiguration?["profileID"] = id.uuidString
+            config.providerConfiguration?["profileRevision"] = String(revision)
+            config.providerConfiguration?["secretReference"] = secretReference.uuidString
+        }
         guard (try? TunnelConfiguration(config)) != nil else { throw LibraryError.profile }
         return config
     }
@@ -214,11 +224,11 @@ final class Library {
         }
     }
 
-    func resetAfterConfirmation() async throws {
+    func resetAfterConfirmation(sessions: ProfileSecretReader? = nil) async throws {
         guard !busy, !loaded, updating.isEmpty, let recovery else { throw LibraryError.changed }
         busy = true
         defer { busy = false }
-        try await store.reset(recovery)
+        try await store.reset(recovery, sessions: sessions)
         self.recovery = nil
         state = LibrarySnapshot()
         revision = nil
@@ -238,7 +248,28 @@ final class Library {
         try await commit(next)
     }
 
+    #if DEBUG
+    func saveTrojan(_ profile: Profile, serverName: String, password: String) async throws {
+        try await saveTrojan(profile, secret: .init(serverName: serverName, password: password),
+                             credentials: ProfileSecretStore())
+    }
+
+    func saveTrojan(_ profile: Profile, secret: TrojanSecret, credentials: ProfileSecretStore) async throws {
+        guard profile.transport == .socks5, profile.origin == .manual, profile.subscriptionID == nil,
+              profile.revision == 1, profile.capabilities.reason == nil else { throw LibraryError.profile }
+        guard !profiles.contains(where: { $0.id == profile.id }) else { throw LibraryError.changed }
+        var linked = profile
+        linked.name = try libraryName(profile.name)
+        linked.transport = .trojan
+        linked.secretReference = UUID()
+        var next = state
+        next.profiles.append(linked)
+        try await commit(next, session: credentials.change(for: linked, value: secret.encoded()))
+    }
+    #endif
+
     func save(_ profile: Profile) async throws {
+        guard profile.transport == .socks5 else { throw LibraryError.managed }
         guard profile.subscriptionID == nil else { throw LibraryError.managed }
         var profile = profile
         profile.name = try libraryName(profile.name)
@@ -246,7 +277,7 @@ final class Library {
         var next = state
         if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
             let old = profiles[index]
-            guard old.subscriptionID == nil else { throw LibraryError.managed }
+            guard old.subscriptionID == nil, old.transport == .socks5 else { throw LibraryError.managed }
             profile.origin = old.origin
             profile.revision = old.revision
             if old.endpoint != profile.endpoint || old.dns != profile.dns {
@@ -268,7 +299,7 @@ final class Library {
         var ids = Set(state.profiles.map(\.id))
         for var profile in profiles {
             try Task.checkCancellation()
-            guard profile.subscriptionID == nil else { throw LibraryError.managed }
+            guard profile.subscriptionID == nil, profile.transport == .socks5 else { throw LibraryError.managed }
             guard ids.insert(profile.id).inserted, endpoints.insert(profile.endpoint).inserted else {
                 throw LibraryError.duplicateProfile
             }
@@ -281,12 +312,17 @@ final class Library {
         try await commit(next)
     }
 
-    func deleteProfile(_ id: UUID) async throws {
+    func deleteProfile(_ id: UUID, credentials: ProfileSecretStore? = nil) async throws {
         guard let profile = profiles.first(where: { $0.id == id }) else { throw LibraryError.changed }
         guard profile.subscriptionID == nil else { throw LibraryError.managed }
         var next = state
         next.profiles.removeAll { $0.id == id }
-        try await commit(next)
+        if profile.transport == .trojan {
+            let vault = try credentials ?? ProfileSecretStore()
+            try await commit(next, session: vault.change(for: profile, value: nil))
+        } else {
+            try await commit(next)
+        }
     }
 
     func addSubscription(name: String, url: String, dns: String) async throws {
@@ -368,7 +404,7 @@ final class Library {
         try await commit(next)
     }
 
-    private func commit(_ candidate: LibrarySnapshot) async throws {
+    private func commit(_ candidate: LibrarySnapshot, session: ProfileSecretStore.Change? = nil) async throws {
         guard loaded else { throw LibraryError.storage }
         guard !busy else { throw LibraryError.changed }
         guard candidate.profiles.count <= SubscriptionFeed.profileLimit else { throw LibraryError.capacity }
@@ -381,7 +417,7 @@ final class Library {
             next.selectedID = nil
         }
         do {
-            revision = try await store.write(next, replacing: revision)
+            revision = try await store.write(next, replacing: revision, session: session)
         } catch LibraryError.keyMissing {
             // The store verified the revision before requesting the existing key.
             // Recovery rechecks both again after the user confirms a reset.

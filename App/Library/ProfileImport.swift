@@ -33,10 +33,11 @@ struct ProfileCapabilities: Equatable {
     let available: Set<Feature>
     let reason: ProfileImportError?
 
-    init(schemaVersion: Int = 2, reason: ProfileImportError?) {
+    init(schemaVersion: Int = 2, reason: ProfileImportError?, transport: Profile.Transport = .socks5) {
         self.schemaVersion = schemaVersion
         self.reason = reason
         var features: Set<Feature> = [.tcp, .udp, .dns]
+        if transport == .trojan { features.insert(.credentials) }
         switch reason {
         case .credentials: features.insert(.credentials)
         case .hostname: features.insert(.serverName)
@@ -47,7 +48,7 @@ struct ProfileCapabilities: Equatable {
         }
         required = features
         switch reason {
-        case nil: available = [.tcp, .udp, .dns, .ipv6Traffic]
+        case nil: available = features.union([.ipv6Traffic])
         case .udpDisabled: available = [.tcp]
         default: available = []
         }
@@ -59,11 +60,15 @@ extension Profile {
         let reason: ProfileImportError?
         if schemaVersion != 2 || revision == 0 || (origin == .subscription) != (subscriptionID != nil) {
             reason = .unsupportedField
-        } else if secretReference != nil { reason = .credentials }
+        } else if transport == .trojan && (secretReference == nil || origin != .manual) { reason = .unsupportedField }
+        else if transport == .socks5 && secretReference != nil { reason = .credentials }
         else if let endpointError = ProfileImport.endpointError(server, port) { reason = endpointError }
         else if !Self.validDNS(dns) || server == dns { reason = .invalidDNS }
         else { reason = nil }
-        return ProfileCapabilities(schemaVersion: schemaVersion, reason: reason)
+        #if !DEBUG
+        if transport == .trojan { return ProfileCapabilities(schemaVersion: schemaVersion, reason: .unsupportedProtocol, transport: transport) }
+        #endif
+        return ProfileCapabilities(schemaVersion: schemaVersion, reason: reason, transport: transport)
     }
 }
 

@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-// Host-only prototype. A linked profile still fails the VPN and library capability checks.
+// Only the host writes and revokes session credentials.
 actor ProfileSecretStore {
     typealias Failure = ProfileSecretReader.Failure
     private let reader: ProfileSecretReader
@@ -27,6 +27,38 @@ actor ProfileSecretStore {
         return linked
     }
 
+    struct Change: Sendable {
+        let reader: ProfileSecretReader
+        let binding: ProfileSecretReader.Binding
+        let newValue: Data?
+
+        // Add before the file commit and revoke after it. A crash can leave
+        // an orphan, but it cannot leave a committed profile without its key.
+        func apply(replace: () throws -> Void) throws {
+            let query = try reader.query(binding)
+            if let newValue {
+                var item = query
+                item[kSecValueData as String] = newValue
+                try reader.check(SecItemAdd(item as CFDictionary, nil))
+                do { try replace() }
+                catch {
+                    try reader.removeSession(binding)
+                    throw error
+                }
+            } else {
+                // Fail before the file commit if the Keychain is locked.
+                do { _ = try reader.read(binding) }
+                catch Failure.missing { return try replace() }
+                try replace()
+                try reader.removeSession(binding)
+            }
+        }
+    }
+
+    nonisolated func change(for profile: Profile, value: Data?) throws -> Change {
+        try Change(reader: reader, binding: binding(for: profile), newValue: value)
+    }
+
     func read(for profile: Profile) throws -> Data {
         try reader.read(binding(for: profile))
     }
@@ -45,5 +77,23 @@ actor ProfileSecretStore {
         guard let reference = profile.secretReference else { throw Failure.missing }
         return .init(reference: reference, profileID: profile.id, revision: profile.revision,
                      server: profile.server, port: profile.port, dns: profile.dns)
+    }
+}
+
+extension ProfileSecretReader {
+    func removeSession(_ binding: Binding) throws {
+        let status = SecItemDelete(try query(binding) as CFDictionary)
+        if status != errSecItemNotFound { try check(status) }
+    }
+
+    func removeSessions() throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccessGroup as String: accessGroup,
+            kSecAttrSynchronizable as String: false
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        if status != errSecItemNotFound { try check(status) }
     }
 }
