@@ -8,6 +8,8 @@ if [[ ! -d .build/RipdpiKit/build/CRipdpi.xcframework ]] ||
     exit 1
 fi
 
+python3 scripts/verify-import.py
+
 device="${RIPDPI_IOS_SIMULATOR:-}"
 if [[ -z $device ]]; then
     device=$(xcrun simctl list devices available -j | python3 -c '
