@@ -1,6 +1,6 @@
 # RIPDPI for iOS
 
-An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/d08d2620c5bbd18610a792035d9710cf09ff32ed/apple/RipdpiKit). It requires iOS 17 or later. The app and packet tunnel extension use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
+An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/342630a9039b0230573b1b41670d16b424905bdb/apple/RipdpiKit). It requires iOS 17 or later. The app and packet tunnel extension use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
 
 ## Build and test
 
@@ -40,4 +40,4 @@ Packet counters measure local transfers. Queue drops refer to the current worker
 
 ## Upstream materials
 
-RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/d08d2620c5bbd18610a792035d9710cf09ff32ed/LICENSING.md).
+RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/342630a9039b0230573b1b41670d16b424905bdb/LICENSING.md).
