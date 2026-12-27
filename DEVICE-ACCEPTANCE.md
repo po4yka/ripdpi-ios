@@ -38,6 +38,28 @@ Use Instruments on the extension to measure idle and peak physical footprint, en
 
 Investigate crashes, sustained resource growth, lost Stop requests and unexpected routing before release. Set resource budgets from device measurements. Simulator process memory and loopback throughput cannot establish device limits. Remove only the test configuration when finished.
 
+## Signed checks for build 7
+
+Use controlled DNS, HTTPS and proxy servers. Keep private links and DNS answers out of reports.
+
+1. Start SOCKS5 by name from the app and from Settings. Check that DNS runs before route installation. Confirm that the excluded address and the proxy connection use the same IPv4 answer.
+2. Change the DNS answer, change networks, then stop and restart. Verify that only the new tunnel uses the new answer. Test an IPv6-only answer, an unreachable resolver, a delayed answer after Stop and a collision with the configured resolver.
+3. In Debug, run Trojan with the default TLS name and an explicit override. Confirm that the same Keychain item works across changes of address. Check that Release refuses Trojan startup.
+4. Save two HTTPS subscriptions. Enable daily refresh for one. Check the request count, profile changes and key rotation after 24 hours, on foreground return and during a system background launch. Check again while locked and with Background App Refresh disabled.
+5. Cancel a running refresh, revoke consent, interrupt a profile switch and change the installed profile during a download. Check that stale changes do not commit. Confirm that a proposed change from Trojan to SOCKS5 requires manual review.
+
+## Local reference for build 7
+
+This build uses RIPDPI `09017e87c688082d8d1f1f9817a517de3c079c9b`
+and network v0.5.12 (`73d61855a7ad1b1057ced150cdff010341d833f4`).
+Xcode 27.3 built the unsigned Release app and both extensions for iPhone.
+Only the host app declares background fetch and the subscription task.
+On the iPhone 18 Pro simulator with iOS 27.3, 144 app tests in the affected
+suites, 7 UI tests and 30 archive tests passed. They covered server name
+validation, route selection, late DNS replies, refresh consent, password
+rotation and interrupted profile switches. Signed VPN routing and system
+background launches still need an iPhone.
+
 ## Signed import checks for build 6
 
 Use a private test account. Do not attach links, QR images, tokens or passwords to the test report.
