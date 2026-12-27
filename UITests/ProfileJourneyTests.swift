@@ -2,6 +2,33 @@ import XCTest
 
 final class ProfileJourneyTests: XCTestCase {
     @MainActor
+    func testManualAddressCheckWithoutVPNOrSavedProfile() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let tab = app.tabBars.buttons["Diagnostics"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 15))
+        tab.tap()
+        app.buttons["Resolve server address"].firstMatch.tap()
+        let field = app.textFields["lookupServer"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("192.0.2.12")
+        app.buttons["resolveServer"].tap()
+        let result = app.descendants(matching: .any)["resolvedServer"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertEqual(result.value as? String, "192.0.2.12")
+        app.swipeUp()
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        app.tabBars.buttons["Settings"].tap()
+        tab.tap()
+        XCTAssertTrue(result.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testRussianPrivacyAndLicenseScreens() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

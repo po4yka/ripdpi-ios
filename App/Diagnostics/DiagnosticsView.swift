@@ -92,6 +92,7 @@ struct DiagnosticsView: View {
 
     @Environment(\.scenePhase) private var phase
     @State private var link = NetworkLink.checking
+    @State private var pathID = UUID()
     @State private var check = DiagnosticCheckState()
 
     var body: some View {
@@ -112,6 +113,9 @@ struct DiagnosticsView: View {
             } else {
                 Text("Select a profile to check its server.").foregroundStyle(.secondary)
             }
+
+            NetworkChecksView(dns: profile?.dns, connected: connected, configurationKnown: configurationKnown,
+                              sessionID: sessionID, pathID: pathID)
 
             if configurationKnown && connected {
                 Section {
@@ -151,6 +155,7 @@ struct DiagnosticsView: View {
             }
         }
         .navigationTitle("Diagnostics")
+        .scrollDismissesKeyboard(.immediately)
         .task(id: phase) {
             guard phase == .active else { return }
             let monitor = NWPathMonitor()
@@ -158,7 +163,7 @@ struct DiagnosticsView: View {
             for await path in monitor {
                 guard !Task.isCancelled else { break }
                 // A new Wi-Fi network can have the same interface type as the last one.
-                if link != .checking { check.reset() }
+                if link != .checking { check.reset(); pathID = UUID() }
                 link = NetworkLink(path)
             }
         }
@@ -194,6 +199,7 @@ struct DiagnosticsView: View {
 
     private func clearPath() {
         check.reset()
+        pathID = UUID()
         link = .checking
     }
 

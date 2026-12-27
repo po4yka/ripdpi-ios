@@ -51,6 +51,7 @@
 		BC10E92E4066205F30B229D3 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4676211EFE876DAEB3965852 /* Library.swift */; };
 		BEFF6BB04975C7C46707C8EC /* ProfileSecretReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB11AFFDC721283D8D11B8CE /* ProfileSecretReader.swift */; };
 		BF4009456BD53652AE9A4FC1 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08F20FD26151A8543A8BA9FC /* SettingsView.swift */; };
+		D5D56A558556DD905D914F37 /* NetworkChecksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24CD6CB3D4EB6CFCF41AAAB9 /* NetworkChecksView.swift */; };
 		D6DFB9FB90419F15D92CC7A5 /* TunnelStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 607DCD10644DECF65E3F1DA1 /* TunnelStats.swift */; };
 		D7BBEB454B0BD7D34ACDF0E2 /* ProfileSecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76EC007ABE7CCC8D6130A308 /* ProfileSecretStore.swift */; };
 		D89BD15D59407E3E47E576EF /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 4ED00F3C48DA839BAA8002B7 /* Localizable.strings */; };
@@ -123,6 +124,7 @@
 		181260CAF8E63B95B74603C8 /* MigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MigrationTests.swift; sourceTree = "<group>"; };
 		20CEAB032147CC9EBA038CC9 /* ImportReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportReview.swift; sourceTree = "<group>"; };
 		215EC1E763AFA9CEF9C6F0BA /* ServerResolutionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerResolutionTests.swift; sourceTree = "<group>"; };
+		24CD6CB3D4EB6CFCF41AAAB9 /* NetworkChecksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkChecksView.swift; sourceTree = "<group>"; };
 		27C2E7B8D54A664683194AF8 /* RIPDPITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = RIPDPITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		2A7E501B4448801BC0B1EDEA /* HTTPSCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPSCheck.swift; sourceTree = "<group>"; };
 		2C2A3191F5863422FB2DC369 /* ImportInboxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportInboxTests.swift; sourceTree = "<group>"; };
@@ -361,6 +363,7 @@
 			children = (
 				96A2CBFEB44432C60246815E /* DiagnosticsView.swift */,
 				2A7E501B4448801BC0B1EDEA /* HTTPSCheck.swift */,
+				24CD6CB3D4EB6CFCF41AAAB9 /* NetworkChecksView.swift */,
 				C460C9E13FDABA4B98DFD29E /* ServerCheck.swift */,
 				8B2C6CE51B9915D2D9FCA2DE /* SOCKSProbe.swift */,
 			);
@@ -621,6 +624,7 @@
 				7EDF58F4EE49C759844B83B2 /* ImportReview.swift in Sources */,
 				BC10E92E4066205F30B229D3 /* Library.swift in Sources */,
 				5CD479D2C13289E1FDA47427 /* LibraryStore.swift in Sources */,
+				D5D56A558556DD905D914F37 /* NetworkChecksView.swift in Sources */,
 				1BC2185F09926CC171653EC5 /* PrivacyPolicyView.swift in Sources */,
 				7223B5F6DE6688DC916982E0 /* ProfileEditor.swift in Sources */,
 				B45C2D62AACFA5C3F96CAA62 /* ProfileImport.swift in Sources */,
