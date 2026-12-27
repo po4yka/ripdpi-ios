@@ -3,7 +3,7 @@ import Network
 
 enum ProfileImportError: String, LocalizedError {
     case unsupportedProtocol, xhttp, shadowsocks2022, credentials, udpDisabled, unsupportedField
-    case hostname, ipv6, invalidAddress, invalidPort, duplicateEndpoint, invalidDNS
+    case hostname, ipv6, missingTLSName, invalidAddress, invalidPort, duplicateEndpoint, invalidDNS
 
     var errorDescription: String? {
         switch self {
@@ -13,8 +13,9 @@ enum ProfileImportError: String, LocalizedError {
         case .credentials: String(localized: "This version cannot use SOCKS5 credentials. Choose a server without authentication.")
         case .udpDisabled: String(localized: "The tunnel needs UDP. This profile disables it.")
         case .unsupportedField: String(localized: "The profile contains unsupported settings. Nothing was imported.")
-        case .hostname, .invalidAddress: String(localized: "Enter a valid server name or IPv4 address.")
-        case .ipv6: String(localized: "An IPv6 server address is unavailable. Use an IPv4 server.")
+        case .hostname, .invalidAddress: String(localized: "Enter a valid server name or IP address.")
+        case .ipv6: String(localized: "Enter a valid IPv6 server address. Use brackets in links.")
+        case .missingTLSName: String(localized: "Specify a TLS server name in the Trojan link for an IPv6 address.")
         case .invalidDNS: String(localized: "Enter a valid IPv4 DNS address that differs from the server address.")
         case .invalidPort: String(localized: "Enter a port from 1 to 65535.")
         case .duplicateEndpoint: String(localized: "The import contains the same server and port more than once.")
@@ -33,16 +34,20 @@ struct ProfileCapabilities: Equatable {
     let reason: ProfileImportError?
 
     init(schemaVersion: Int = 2, reason: ProfileImportError?, transport: Profile.Transport = .socks5,
-         usesServerName: Bool = false) {
+         server: String? = nil) {
         self.schemaVersion = schemaVersion
         self.reason = reason
         var features: Set<Feature> = [.tcp, .udp, .dns]
         if transport == .trojan { features.insert(.credentials) }
-        if usesServerName { features.insert(.serverName) }
+        if let server {
+            if server.contains(":") { features.insert(.ipv6Server) }
+            else if ServerResolution.canonicalHostname(server) != nil { features.insert(.serverName) }
+        }
         switch reason {
         case .credentials: features.insert(.credentials)
         case .hostname: features.insert(.serverName)
         case .ipv6: features.insert(.ipv6Server)
+        case .missingTLSName: features.formUnion([.ipv6Server, .credentials])
         case .xhttp: features.insert(.xhttp)
         case .shadowsocks2022: features.insert(.shadowsocks2022)
         default: break
@@ -65,6 +70,7 @@ extension Profile {
         if transport == .socks5 && secretReference != nil { return .credentials }
         if let issue = ProfileImport.endpointError(server, port) { return issue }
         if !Self.validDNS(dns) || server == dns { return .invalidDNS }
+        if server.contains(":"), ServerResolution.canonicalIPv6(server, dns: dns) == nil { return .invalidDNS }
         return nil
     }
 
@@ -74,8 +80,7 @@ extension Profile {
         #else
         let reason = transport == .trojan ? ProfileImportError.unsupportedProtocol : importIssue
         #endif
-        return ProfileCapabilities(schemaVersion: schemaVersion, reason: reason, transport: transport,
-                                   usesServerName: ServerResolution.canonicalHostname(server) != nil)
+        return ProfileCapabilities(schemaVersion: schemaVersion, reason: reason, transport: transport, server: server)
     }
 }
 
@@ -121,15 +126,20 @@ enum ProfileImport {
     static func validate(_ profile: Profile) throws -> Profile {
         var profile = profile
         profile.name = try libraryName(profile.name)
-        profile.server = ServerResolution.canonicalHostname(profile.server) ?? profile.server
+        profile.server = canonicalServer(profile.server)
         if let issue = profile.importIssue { throw issue }
         _ = try profile.validatedProtocol()
         return profile
     }
 
+    private static func canonicalServer(_ server: String) -> String {
+        if server.contains(":") { return ServerResolution.canonicalIPv6(server) ?? server }
+        return ServerResolution.canonicalHostname(server) ?? server
+    }
+
     fileprivate static func endpointError(_ server: String, _ port: Int) -> ProfileImportError? {
         guard (1...65535).contains(port) else { return .invalidPort }
-        if server.contains(":") { return .ipv6 }
+        if server.contains(":") { return ServerResolution.canonicalIPv6(server) == nil ? .ipv6 : nil }
         if server.utf8.contains(where: { (65...90).contains($0) || (97...122).contains($0) }) {
             return ServerResolution.canonicalHostname(server) == nil ? .hostname : nil
         }
@@ -154,7 +164,7 @@ enum ProfileImport {
             try Task.checkCancellation()
             guard result.profiles.count < SubscriptionFeed.profileLimit else { throw LibraryError.capacity }
             if let issue = endpointError(server, port) { throw issue }
-            let host = ServerResolution.canonicalHostname(server) ?? server
+            let host = canonicalServer(server)
             var profile = Profile(name: "", server: host, port: port, dns: dns, subscriptionID: source)
             guard seen.insert(profile.endpoint).inserted else { throw ProfileImportError.duplicateEndpoint }
             if let old = prior[profile.endpoint] {
@@ -263,11 +273,22 @@ enum ProfileImport {
             throw ProfileImportError.unsupportedField
         }
         guard !authority.contains("/"), !authority.contains("%") else { throw LibraryError.format }
-        if authority.hasPrefix("[") { throw ProfileImportError.ipv6 }
         guard let colon = authority.lastIndex(of: ":") else { throw ProfileImportError.invalidPort }
         let digits = authority[authority.index(after: colon)...]
         guard digits.utf8.count <= 5, let port = Int(digits), digits == String(port) else { throw ProfileImportError.invalidPort }
-        let server = String(authority[..<colon])
+        let host = authority[..<colon]
+        let server: String
+        if host.hasPrefix("[") {
+            guard host.hasSuffix("]"),
+                  let address = ServerResolution.canonicalIPv6(String(host.dropFirst().dropLast())) else {
+                throw ProfileImportError.ipv6
+            }
+            guard password == nil || tlsName != nil else { throw ProfileImportError.missingTLSName }
+            server = address
+        } else {
+            guard !host.contains(":") else { throw ProfileImportError.ipv6 }
+            server = String(host)
+        }
         let secret = password.map { TrojanSecret(serverName: tlsName ?? ServerResolution.canonicalHostname(server) ?? server,
                                                  password: $0) }
         try append(server, port, label, secret)

@@ -186,7 +186,7 @@ final class ProfileJourneyTests: XCTestCase {
         transport.tap()
         let save = app.buttons["saveProfile"]
         XCTAssertFalse(save.isEnabled)
-        for (id, value) in [("profileName", "Lab session"), ("server", "192.0.2.8"),
+        for (id, value) in [("profileName", "Lab session"), ("server", "2001:db8::8"),
                             ("trojanServerName", "edge.example"), ("dns", "192.0.2.53")] {
             let field = app.textFields[id]
             field.tap()
@@ -198,6 +198,7 @@ final class ProfileJourneyTests: XCTestCase {
         password.typeText("private-test-value")
         save.tap()
         XCTAssertTrue(app.buttons["confirmProfile"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.debugDescription.contains("[2001:db8::8]:443"))
         XCTAssertFalse(app.debugDescription.contains("private-test-value"))
         let selected = app.descendants(matching: .any)["reviewTransport"]
         XCTAssertTrue(selected.waitForExistence(timeout: 5))

@@ -153,7 +153,7 @@ struct ProfilesView: View {
                                 }
                             }
                             .font(.caption)
-                            Text("\(profile.server):\(String(profile.port))")
+                            Text(verbatim: profile.endpoint)
                                 .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                         }.privacySensitive()
                         Spacer()

@@ -92,7 +92,7 @@ struct VPNSettingsSection: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(item.name).font(.headline)
                             if let profile = item.installed {
-                                Text(verbatim: "\(profile.server):\(profile.port) · DNS \(profile.dns)")
+                                Text(verbatim: "\(Profile.endpoint(profile.server, Int(profile.port))) · DNS \(profile.dns)")
                                     .monospacedDigit().font(.subheadline)
                             } else {
                                 Text("Invalid VPN configuration").foregroundStyle(.secondary)

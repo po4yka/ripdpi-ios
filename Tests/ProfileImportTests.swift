@@ -1,3 +1,4 @@
+import NetworkExtension
 import XCTest
 @testable import RIPDPI
 
@@ -111,6 +112,71 @@ final class ProfileImportTests: XCTestCase {
         XCTAssertThrowsError(try parse(uri + "\nsocks5://relay.example:1080")) {
             XCTAssertEqual($0 as? ProfileImportError, .duplicateEndpoint)
         }
+    }
+
+    func testIPv6ServerIdentityAcrossManualJSONLinksAndSubscriptionRefresh() async throws {
+        let raw = "2001:0DB8:0000:0000:0000:0000:0000:0005"
+        let expected = "[2001:db8::5]:1080"
+        let uri = "socks5://[\(raw)]:1080"
+        let outbound = #"{"outbounds":[{"type":"socks","server":"\#(raw)","server_port":1080}]}"#
+        let manual = try ProfileImport.validate(Profile(name: "Manual", server: raw, port: 1080, dns: dns))
+        let feed = SubscriptionFeed()
+        let source = UUID()
+        let original = try await feed.parse(Data(uri.utf8).base64EncodedData(), source: source, dns: dns)
+        let refreshed = try await feed.parse(Data("socks5://\(expected)".utf8), source: source, dns: dns,
+                                             previous: original.profiles)
+        XCTAssertEqual(original.profiles, refreshed.profiles)
+        for item in [manual, try XCTUnwrap(parse(uri).first), try XCTUnwrap(parse(outbound).first),
+                     try XCTUnwrap(original.profiles.first)] {
+            XCTAssertEqual(item.server, "2001:db8::5")
+            XCTAssertEqual(item.endpoint, expected)
+            XCTAssertEqual(try item.validatedProtocol().serverAddress, item.server)
+            XCTAssertTrue(item.capabilities.required.contains(.ipv6Server))
+            XCTAssertTrue(item.capabilities.available.contains(.ipv6Server))
+            XCTAssertFalse(item.capabilities.required.contains(.serverName))
+        }
+        XCTAssertThrowsError(try parse(uri + "\nsocks5://" + expected)) {
+            XCTAssertEqual($0 as? ProfileImportError, .duplicateEndpoint)
+        }
+    }
+
+    func testIPv6RejectsAmbiguousLinksUnsafeAddressesAndResolverCollisions() {
+        for endpoint in ["2001:db8::5:1080", "[2001:db8::5]1080", "[2001:db8::5]:1080:10",
+                         "[2001:db8::5]:01080", "[2001:db8::5]:65536", "[2001:db8::5]:0",
+                         "[192.0.2.10]:1080", "[relay.example]:1080", "[2001:db8::5%25en0]:1080"] {
+            XCTAssertThrowsError(try parse(link + "\nsocks5://" + endpoint), endpoint)
+            XCTAssertThrowsError(try parse("trojan://private@" + endpoint + "?sni=edge.example"), endpoint)
+        }
+        for address in ["::", "::1", "fe80::1", "ff02::1", "fd77::7", "::ffff:192.0.2.1",
+                        "2001:db8::5%en0", "2001:db8::1::2"] {
+            let profile = Profile(name: "Invalid", server: address, port: 1080, dns: dns)
+            XCTAssertThrowsError(try ProfileImport.validate(profile), address)
+            XCTAssertThrowsError(try parse("socks5://[\(address)]:1080"), address)
+        }
+        for (server, resolver) in [("64:ff9b::c000:235", dns), ("2001:db8::5", "2001:db8::53")] {
+            XCTAssertThrowsError(try parse("socks5://[\(server)]:1080", resolver: resolver)) {
+                XCTAssertEqual($0 as? ProfileImportError, .invalidDNS)
+            }
+        }
+    }
+
+    func testTrojanIPv6NeedsAnExplicitTLSIdentityAndPreservesItAcrossRefresh() throws {
+        let uri = "trojan://private@[2001:DB8::5]:443"
+        XCTAssertThrowsError(try parse(uri)) {
+            XCTAssertEqual($0 as? ProfileImportError, .missingTLSName)
+            XCTAssertFalse($0.localizedDescription.contains("private"))
+        }
+        let source = UUID()
+        let links = link + "\n" + uri + "?sni=edge.example"
+        let batch = try ProfileImport.batch(Data(links.utf8), dns: dns, source: source)
+        let profile = try XCTUnwrap(batch.profiles.last)
+        XCTAssertEqual(profile.endpoint, "[2001:db8::5]:443")
+        XCTAssertEqual(profile.transport, .trojan)
+        XCTAssertEqual(batch.secrets[profile.id], TrojanSecret(serverName: "edge.example", password: "private"))
+        let refreshed = try ProfileImport.batch(Data(links.lowercased().utf8).base64EncodedData(), dns: dns,
+                                                 source: source, previous: batch.profiles)
+        XCTAssertEqual(refreshed.profiles.last?.id, profile.id)
+        XCTAssertEqual(refreshed.secrets, batch.secrets)
     }
 
     func testTrojanDomainIsDefaultTLSNameAndExplicitNameStaysPrivate() throws {
@@ -327,7 +393,7 @@ final class ProfileImportTests: XCTestCase {
                       "user:pass@192.0.2.8:443", "a?insecure=true@192.0.2.8:443", "a#tag@192.0.2.8:443",
                       "a%FF@192.0.2.8:443", "%20@192.0.2.8:443", "a%00@192.0.2.8:443",
                       "a%0A@192.0.2.8:443", "a/b@192.0.2.8:443", "a@192.0.2.8:443/path",
-                      "a@relay..example:443", "a@[2001:db8::1]:443", "a@%3192.0.2.8:443",
+                      "a@relay..example:443", "a@[2001:db8::1:443?sni=edge.example", "a@%3192.0.2.8:443",
                       "a@127.1:443", "a@192.0.2.8:0443", "a@192.0.2.8:65536", "a@192.0.2.8:0",
                       "a@192.0.2.8", "a@192.0.2.8:443#bad%FF", "\(oversized)@192.0.2.8:443"] {
             XCTAssertThrowsError(try ProfileImport.batch(Data(("trojan://" + value).utf8), dns: dns))

@@ -56,7 +56,9 @@ struct Profile: Identifiable, Codable, Equatable {
     var routePolicy: RoutePolicy = .defaultRoutes
     var secretReference: UUID?
 
-    var endpoint: String { "\(server):\(port)" }
+    var endpoint: String { Self.endpoint(server, port) }
+
+    static func endpoint(_ server: String, _ port: Int) -> String { server.contains(":") ? "[\(server)]:\(port)" : "\(server):\(port)" }
 
     init(id: UUID = UUID(), name: String, server: String, port: Int, dns: String, subscriptionID: UUID? = nil) {
         self.id = id

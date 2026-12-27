@@ -51,6 +51,18 @@ final class ProfileInputTests: XCTestCase {
         }
     }
 
+    func testIPv6TrojanQRCodeKeepsBracketsOnlyInTheDisplayedEndpoint() throws {
+        let bytes = Data("trojan://private@[2001:DB8::8]:443?sni=edge.example#Lab".utf8)
+        let batch = try ProfileImport.batch(scanned(bytes), dns: "192.0.2.53")
+        let profile = try XCTUnwrap(ImportReview.batch(batch).profiles.first)
+        XCTAssertEqual(profile.server, "2001:db8::8")
+        XCTAssertEqual(profile.endpoint, "[2001:db8::8]:443")
+        XCTAssertEqual(batch.secrets[profile.id], TrojanSecret(serverName: "edge.example", password: "private"))
+        let saved = try JSONEncoder().encode(profile)
+        XCTAssertNil(saved.range(of: Data("private".utf8)))
+        XCTAssertNil(saved.range(of: Data("edge.example".utf8)))
+    }
+
     private func scanned(_ bytes: Data) throws -> Data {
         let qr = CIFilter.qrCodeGenerator()
         qr.message = bytes

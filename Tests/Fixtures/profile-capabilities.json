@@ -166,6 +166,25 @@
       "dns",
       "ipv6Server"
     ],
+    "available": [
+      "tcp",
+      "udp",
+      "dns",
+      "ipv6Server",
+      "ipv6Traffic"
+    ],
+    "reason": null
+  },
+  {
+    "id": "invalid-ipv6-server",
+    "input": "socks5://[fe80::1]:1080",
+    "schemaVersion": 2,
+    "required": [
+      "tcp",
+      "udp",
+      "dns",
+      "ipv6Server"
+    ],
     "available": [],
     "reason": "ipv6"
   },

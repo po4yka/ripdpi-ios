@@ -185,7 +185,7 @@ struct ProfileEditor: View {
                     .accessibilityLabel("Transport")
                     .accessibilityValue("Trojan")
                 LabeledContent("Name", value: profile.name)
-                LabeledContent("Server name or IPv4 address", value: profile.endpoint)
+                LabeledContent("Server name or IP address", value: profile.endpoint)
                 LabeledContent("TLS server name", value: tlsName)
                 LabeledContent("DNS", value: profile.dns)
                 if !review.conflicts(in: library.profiles).isEmpty {
@@ -234,7 +234,7 @@ struct ProfileEditor: View {
                     .textInputAutocapitalization(.words)
             }
             if case .manual = editor {
-                TextField("Server name or IPv4 address", text: $server)
+                TextField("Server name or IP address", text: $server)
                     .textInputAutocapitalization(.never).keyboardType(.URL).accessibilityIdentifier("server")
                 LabeledContent("Port") {
                     TextField("Port", text: $port)

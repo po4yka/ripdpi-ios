@@ -192,6 +192,18 @@ final class ProfileSecretStoreTests: XCTestCase {
         }
     }
 
+    func testIPv6BindingRequiresCanonicalAddressDistinctFromDNS() throws {
+        func encode(_ server: String) throws -> Data {
+            try ProfileSecretReader.Binding(reference: UUID(), profileID: UUID(), revision: 1, server: server,
+                                            port: 443, dns: "192.0.2.53").encoded()
+        }
+        let data = try encode("2001:db8::1")
+        XCTAssertEqual(try ProfileSecretReader.Binding.decode(data).server, "2001:db8::1")
+        for invalid in ["[2001:db8::1]", "2001:DB8::1", "64:ff9b::c000:235", "fe80::1%1", "fd77::4"] {
+            XCTAssertThrowsError(try encode(invalid))
+        }
+    }
+
     func testWrongGroupCannotReadOrRevokeAndBindingRejectsExtraFields() async throws {
         let linked = try await store.store(secret, for: profile)
         let binding = try store.binding(for: linked)

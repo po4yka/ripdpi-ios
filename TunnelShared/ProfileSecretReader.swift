@@ -18,7 +18,8 @@ struct ProfileSecretReader: Sendable {
 
         func encoded() throws -> Data {
             guard revision > 0, (1...65535).contains(port), server != dns,
-                  IPv4Address(server) != nil || TunnelConfiguration.canonicalHostname(server) == server,
+                  IPv4Address(server) != nil || TunnelConfiguration.canonicalHostname(server) == server ||
+                      TunnelConfiguration.canonicalIPv6(server, dns: dns) == server,
                   IPv4Address(dns) != nil else { throw Failure.invalid }
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys

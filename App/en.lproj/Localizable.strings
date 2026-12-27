@@ -5,7 +5,6 @@
 "Add profile" = "Add profile";
 "Add subscription" = "Add subscription";
 "After saving" = "After saving";
-"An IPv6 server address is unavailable. Use an IPv4 server." = "An IPv6 server address is unavailable. Use an IPv4 server.";
 "Another profile uses this server and port." = "Another profile uses this server and port.";
 "Appearance" = "Appearance";
 "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile." = "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile.";
@@ -87,7 +86,8 @@
 "Enter a port from 1 to 65535." = "Enter a port from 1 to 65535.";
 "Enter a valid HTTPS URL and 1 to 4096 bytes of expected text." = "Enter a valid HTTPS URL and 1 to 4096 bytes of expected text.";
 "Enter a valid IPv4 DNS address that differs from the server address." = "Enter a valid IPv4 DNS address that differs from the server address.";
-"Enter a valid server name or IPv4 address." = "Enter a valid server name or IPv4 address.";
+"Enter a valid IPv6 server address. Use brackets in links." = "Enter a valid IPv6 server address. Use brackets in links.";
+"Enter a valid server name or IP address." = "Enter a valid server name or IP address.";
 "Enter an HTTPS URL without credentials or a fragment." = "Enter an HTTPS URL without credentials or a fragment.";
 "Enter one DNS name in ASCII or an IP address without a port." = "Enter one DNS name in ASCII or an IP address without a port.";
 "Ethernet" = "Ethernet";
@@ -187,7 +187,6 @@
 "Review VPN settings" = "Review VPN settings";
 "Review changes" = "Review changes";
 "Review the profiles before saving. Downloading a subscription requires a separate confirmation." = "Review the profiles before saving. Downloading a subscription requires a separate confirmation.";
-"Server name or IPv4 address" = "Server name or IPv4 address";
 "SOCKS5" = "SOCKS5";
 "SOCKS5 checks are unavailable for Trojan profiles." = "SOCKS5 checks are unavailable for Trojan profiles.";
 "SOCKS5 does not encrypt traffic. Saving these changes does not start or switch the VPN." = "SOCKS5 does not encrypt traffic. Saving these changes does not start or switch the VPN.";
@@ -201,6 +200,7 @@
 "Select profile" = "Select profile";
 "Sent" = "Sent";
 "Server name or IP address" = "Server name or IP address";
+"Specify a TLS server name in the Trojan link for an IPv6 address." = "Specify a TLS server name in the Trojan link for an IPv6 address.";
 "Server unavailable" = "Server unavailable";
 "Settings" = "Settings";
 "Shadowsocks 2022 is unavailable in this iOS version." = "Shadowsocks 2022 is unavailable in this iOS version.";
@@ -214,7 +214,6 @@
 "System" = "System";
 "System VPN" = "System VPN";
 "TCP to DNS" = "TCP to DNS";
-"This choice applies only to this check. The VPN selects an address when it starts." = "This choice applies only to this check. The VPN selects an address when it starts.";
 "TLS server name or password changed." = "TLS server name or password changed.";
 "TLS server name" = "TLS server name";
 "The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust." = "The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust.";
@@ -250,6 +249,7 @@
 "The tunnel needs UDP. This profile disables it." = "The tunnel needs UDP. This profile disables it.";
 "This also removes all profiles from the subscription." = "This also removes all profiles from the subscription.";
 "This permanently deletes all saved profiles and subscriptions from this iPhone." = "This permanently deletes all saved profiles and subscriptions from this iPhone.";
+"This choice applies only to this check. The VPN selects an address when it starts." = "This choice applies only to this check. The VPN selects an address when it starts.";
 "This protocol is unavailable in this version." = "This protocol is unavailable in this version.";
 "This subscription already exists." = "This subscription already exists.";
 "This version cannot use SOCKS5 credentials. Choose a server without authentication." = "This version cannot use SOCKS5 credentials. Choose a server without authentication.";

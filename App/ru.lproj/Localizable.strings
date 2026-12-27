@@ -5,7 +5,6 @@
 "Add profile" = "Добавить профиль";
 "Add subscription" = "Добавить подписку";
 "After saving" = "После сохранения";
-"An IPv6 server address is unavailable. Use an IPv4 server." = "IPv6-адрес сервера не поддерживается. Используйте сервер с IPv4-адресом.";
 "Another profile uses this server and port." = "В другом профиле уже указаны этот сервер и порт.";
 "Appearance" = "Оформление";
 "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile." = "Для новых профилей и подписок. Если оставить поле пустым, DNS нужно будет указывать для каждого профиля.";
@@ -87,7 +86,8 @@
 "Enter a port from 1 to 65535." = "Введите порт от 1 до 65535.";
 "Enter a valid HTTPS URL and 1 to 4096 bytes of expected text." = "Укажите корректный HTTPS-адрес и ожидаемый текст от 1 до 4096 байт.";
 "Enter a valid IPv4 DNS address that differs from the server address." = "Введите корректный IPv4-адрес DNS, отличный от адреса сервера.";
-"Enter a valid server name or IPv4 address." = "Введите корректное доменное имя или IPv4-адрес сервера.";
+"Enter a valid IPv6 server address. Use brackets in links." = "Введите корректный IPv6-адрес сервера. В ссылках заключайте адрес в квадратные скобки.";
+"Enter a valid server name or IP address." = "Введите корректное доменное имя или IP-адрес сервера.";
 "Enter an HTTPS URL without credentials or a fragment." = "Введите HTTPS-ссылку без логина, пароля и фрагмента после #.";
 "Enter one DNS name in ASCII or an IP address without a port." = "Введите одно DNS-имя в ASCII или IP-адрес без порта.";
 "Ethernet" = "Ethernet";
@@ -187,7 +187,7 @@
 "Review VPN settings" = "Проверить настройки VPN";
 "Review changes" = "Проверка изменений";
 "Review the profiles before saving. Downloading a subscription requires a separate confirmation." = "Проверьте профили перед сохранением. Для загрузки подписки потребуется отдельное подтверждение.";
-"Server name or IPv4 address" = "Доменное имя или IPv4-адрес сервера";
+"Specify a TLS server name in the Trojan link for an IPv6 address." = "Для IPv6-адреса укажите имя сервера TLS в ссылке Trojan.";
 "SOCKS5" = "SOCKS5";
 "SOCKS5 checks are unavailable for Trojan profiles." = "Проверки SOCKS5 недоступны для профилей Trojan.";
 "SOCKS5 does not encrypt traffic. Saving these changes does not start or switch the VPN." = "SOCKS5 не шифрует трафик. При сохранении VPN не запускается и подключение не меняется.";
@@ -214,7 +214,6 @@
 "System" = "Как в системе";
 "System VPN" = "Системный VPN";
 "TCP to DNS" = "TCP до DNS-сервера";
-"This choice applies only to this check. The VPN selects an address when it starts." = "Выбор действует только для этой проверки. При запуске VPN выберет адрес самостоятельно.";
 "TLS server name or password changed." = "Изменилось имя сервера TLS или пароль.";
 "TLS server name" = "Имя сервера TLS";
 "The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust." = "Сервер Trojan видит адреса назначения. DNS-сервер получает запросы доменных имён. Выбирайте только доверенные сервисы.";
@@ -250,6 +249,7 @@
 "The tunnel needs UDP. This profile disables it." = "Для туннеля нужен UDP. В этом профиле он отключён.";
 "This also removes all profiles from the subscription." = "Все профили этой подписки тоже будут удалены.";
 "This permanently deletes all saved profiles and subscriptions from this iPhone." = "Все сохранённые профили и подписки будут безвозвратно удалены с этого iPhone.";
+"This choice applies only to this check. The VPN selects an address when it starts." = "Выбор действует только для этой проверки. При запуске VPN выберет адрес самостоятельно.";
 "This protocol is unavailable in this version." = "Этот протокол недоступен в текущей версии.";
 "This subscription already exists." = "Эта подписка уже добавлена.";
 "This version cannot use SOCKS5 credentials. Choose a server without authentication." = "В этой версии нельзя использовать логин и пароль SOCKS5. Выберите сервер без авторизации.";
