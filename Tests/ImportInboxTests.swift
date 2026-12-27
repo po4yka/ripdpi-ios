@@ -121,4 +121,32 @@ final class ImportInboxTests: XCTestCase {
         XCTAssertEqual(received, [bytes])
         XCTAssertNil(try inbox.take())
     }
+
+    func testRestartAfterClaimNeverReplaysTheInterruptedRead() throws {
+        let writer = ImportInbox(container: root)
+        try writer.put(bytes)
+        let claimed = directory.appending(path: "consuming")
+        try FileManager.default.moveItem(at: pending, to: claimed)
+        let reader = ImportInbox(container: root)
+        XCTAssertNil(try reader.take())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: claimed.path))
+        try writer.put(Data([1]))
+        XCTAssertEqual(try reader.take(), Data([1]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: claimed.path))
+    }
+
+    func testCancellationBeforeClaimLeavesPendingItemIntact() async throws {
+        let inbox = ImportInbox(container: root)
+        try inbox.put(bytes)
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try inbox.take()
+        }
+        do {
+            _ = try await task.value
+            XCTFail("Read cancelled before the claim")
+        } catch is CancellationError {}
+        XCTAssertEqual(try inbox.take(), bytes)
+        XCTAssertNil(try inbox.take())
+    }
 }

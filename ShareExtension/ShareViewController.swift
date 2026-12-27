@@ -50,6 +50,17 @@ final class ShareViewController: UIViewController {
         ])
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        // A swipe can dismiss the sheet without invoking the Cancel button.
+        guard !saved, close.isEnabled, pending != nil else { return }
+        pending?.cancel()
+        pending = nil
+        // An interactive dismissal may itself be cancelled.
+        send.configuration?.showsActivityIndicator = false
+        send.isEnabled = true
+    }
+
     @objc private func submit() {
         guard pending == nil, let context = extensionContext else { return }
         send.isEnabled = false

@@ -128,8 +128,10 @@ struct ImportInbox {
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try url.setResourceValues(values)
-            // A staging file can only belong to a previous writer that did not finish.
-            guard unlinkat(folder, "staging", 0) == 0 || errno == ENOENT else { throw Failure.unavailable }
+            // A previous process exited before publication or during consumption. Never replay either file.
+            for name in ["staging", "consuming"] {
+                guard unlinkat(folder, name, 0) == 0 || errno == ENOENT else { throw Failure.unavailable }
+            }
             return try operation(folder)
         } catch let failure as Failure { throw failure }
         catch is CancellationError { throw CancellationError() }
@@ -142,11 +144,12 @@ struct ImportInbox {
             if errno == ENOENT { return nil }
             throw Failure.unavailable
         }
+        var name = "pending"
         func remove() throws {
             var current = stat()
-            guard fstatat(folder, "pending", &current, AT_SYMLINK_NOFOLLOW) == 0,
+            guard fstatat(folder, name, &current, AT_SYMLINK_NOFOLLOW) == 0,
                   expected.st_dev == current.st_dev, expected.st_ino == current.st_ino,
-                  unlinkat(folder, "pending", 0) == 0 else { throw Failure.unavailable }
+                  unlinkat(folder, name, 0) == 0 else { throw Failure.unavailable }
         }
         let header = MemoryLayout<UInt64>.size
         let digest = SHA256.Digest.byteCount
@@ -162,6 +165,14 @@ struct ImportInbox {
         var opened = stat()
         guard fstat(fd, &opened) == 0, opened.st_dev == expected.st_dev, opened.st_ino == expected.st_ino,
               opened.st_nlink == 1, opened.st_size == expected.st_size else { throw Failure.invalid }
+        // Claim only after a successful open. An inaccessible protected file remains pending.
+        if consume {
+            try Task.checkCancellation()
+            guard renameatx_np(folder, name, folder, "consuming", UInt32(RENAME_EXCL)) == 0 else {
+                throw Failure.unavailable
+            }
+            name = "consuming"
+        }
         let data = try SharedProfileFile.contents(fd, limit: maximum)
         guard data.count == expected.st_size, data.suffix(digest).elementsEqual(SHA256.hash(data: data.dropLast(digest))) else {
             try remove()

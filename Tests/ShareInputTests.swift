@@ -70,4 +70,110 @@ final class ShareInputTests: XCTestCase {
             }
         }
     }
+
+    private func temporaryDirectory() throws -> URL {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: root) }
+        return root
+    }
+
+    private func document(_ url: URL, type: UTType, suggestedName: String?) -> NSItemProvider {
+        let provider = NSItemProvider()
+        provider.suggestedName = suggestedName
+        provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { done in
+            done(url, false, nil)
+            return nil
+        }
+        return provider
+    }
+
+    func testFilesProviderThroughInboxAndParserUsesDeclaredTypeOrOriginalName() async throws {
+        let root = try temporaryDirectory()
+        let writer = ImportInbox(container: root)
+        let reader = ImportInbox(container: root)
+        let link = "socks5://192.0.2.1:1080#Office"
+        let json = #"{"outbounds":[{"type":"socks","server":"192.0.2.1","server_port":1080,"tag":"Office"}]}"#
+        for (type, name, contents) in [
+            (UTType.data, "Office.CONF" as String?, link),
+            (.plainText, "Office.txt", link),
+            (.json, nil, json)
+        ] {
+            let file = root.appending(path: UUID().uuidString)
+            try Data(contents.utf8).write(to: file)
+            let provider = document(file, type: type, suggestedName: name)
+            try writer.put(try await ShareInput.read([item(provider)]))
+            let data = try XCTUnwrap(reader.take())
+            guard case .profiles(let profiles) = try ProfileImport.parse(data, dns: "192.0.2.53") else {
+                return XCTFail("Unexpected subscription")
+            }
+            XCTAssertEqual(profiles.map(\.name), ["Office"])
+            XCTAssertEqual(profiles.map(\.endpoint), ["192.0.2.1:1080"])
+            XCTAssertNil(try reader.take())
+        }
+    }
+
+    func testGenericProviderCannotDisguiseAnUnsupportedFileAsText() async throws {
+        let root = try temporaryDirectory()
+        let file = root.appending(path: "temporary.txt")
+        try Data("socks5://192.0.2.1:1080".utf8).write(to: file)
+        let provider = document(file, type: .data, suggestedName: "image.png")
+        do {
+            _ = try await ShareInput.read([item(provider)])
+            XCTFail("The original extension was ignored")
+        } catch ImportInbox.Failure.invalid {}
+    }
+
+    func testExpiredURLIsNotDeliveredForParsing() async throws {
+        let root = try temporaryDirectory()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let writer = ImportInbox(container: root) { now }
+        let reader = ImportInbox(container: root) { now.addingTimeInterval(ImportInbox.lifetime) }
+        let address = try XCTUnwrap(URL(string: "https://example.test/feed?q=a%2Fb"))
+        let provider = NSItemProvider(item: address as NSURL, typeIdentifier: UTType.url.identifier)
+        let bytes = try await ShareInput.read([item(provider)])
+        try writer.put(bytes)
+        XCTAssertNil(try reader.take())
+        XCTAssertNil(try writer.take())
+        try writer.put(bytes)
+        guard case .subscription(let url) = try ProfileImport.parse(XCTUnwrap(writer.take()), dns: "") else {
+            return XCTFail("Expected a subscription")
+        }
+        XCTAssertEqual(url, address)
+    }
+
+    func testCancellingDelayedProviderFinishesBeforeItsCallbackAndNeverPublishes() async throws {
+        let inbox = ImportInbox(container: try temporaryDirectory())
+        let started = expectation(description: "Requested text")
+        let cancelled = expectation(description: "Cancelled without waiting for the provider")
+        let returned = expectation(description: "Provider returned after cancellation")
+        let release = DispatchSemaphore(value: 0)
+        let provider = NSItemProvider()
+        provider.registerItem(forTypeIdentifier: UTType.plainText.identifier) { completion, _, _ in
+            DispatchQueue.global().async {
+                started.fulfill()
+                _ = release.wait(timeout: .now() + 10)
+                completion?("socks5://192.0.2.1:1080" as NSString, nil)
+                returned.fulfill()
+            }
+        }
+        let input = item(provider)
+        let task = Task {
+            do {
+                try inbox.put(try await ShareInput.read([input]))
+                XCTFail("Published the cancelled item")
+            } catch is CancellationError {
+                cancelled.fulfill()
+            } catch {
+                XCTFail("Expected cancellation")
+            }
+        }
+        await fulfillment(of: [started], timeout: 3)
+        task.cancel()
+        await fulfillment(of: [cancelled], timeout: 3)
+        release.signal()
+        await fulfillment(of: [returned], timeout: 3)
+        await task.value
+        XCTAssertNil(try inbox.take())
+    }
 }
