@@ -29,13 +29,15 @@ targets:
   RIPDPI:
     templates: [Product]
     type: application
-    sources: [App, Shared, Licenses]
+    sources: [App, Shared, TunnelShared, Licenses]
     info:
       path: App/Info.plist
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ImportGroupIdentifier: group.$(RIPDPI_BUNDLE_ID).imports
+        LibraryKeychainGroup: $(AppIdentifierPrefix)$(RIPDPI_BUNDLE_ID)
+        SessionKeychainGroup: $(AppIdentifierPrefix)$(RIPDPI_BUNDLE_ID).sessions
         NSCameraUsageDescription: Scan a QR code to import profiles or a subscription.
 
     settings:
@@ -57,7 +59,7 @@ targets:
   PacketTunnel:
     templates: [Product]
     type: app-extension
-    sources: [PacketTunnel]
+    sources: [PacketTunnel, TunnelShared]
     dependencies:
       - package: RipdpiKit
     settings:
@@ -70,6 +72,7 @@ targets:
         CFBundleDisplayName: RIPDPI
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SessionKeychainGroup: $(AppIdentifierPrefix)$(RIPDPI_BUNDLE_ID).sessions
         NSExtension:
           NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider

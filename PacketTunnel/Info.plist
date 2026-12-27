@@ -27,5 +27,7 @@
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).PacketTunnelProvider</string>
 	</dict>
+	<key>SessionKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(RIPDPI_BUNDLE_ID).sessions</string>
 </dict>
 </plist>

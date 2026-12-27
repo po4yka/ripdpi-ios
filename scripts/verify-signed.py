@@ -33,8 +33,19 @@ def check(bundle, revision):
     return info, team, entitlements
 
 
-def check_access(host_id, info, entitlements, *, tunnel, inbox):
+def check_access(host_id, prefix, info, entitlements, *, tunnel, inbox):
     group = f"group.{host_id}.imports"
+    session = f"{prefix}.{host_id}.sessions"
+    private = f"{prefix}.{info['CFBundleIdentifier']}"
+    require(entitlements.get("application-identifier") == private, "Unexpected application prefix")
+    keys = entitlements.get("keychain-access-groups", [])
+    if tunnel:
+        require(keys == [private, session], "Expected private Keychain first and only one session group")
+    else:
+        require(keys in ([], [private]), "Share extension has extra Keychain access")
+    require(info.get("LibraryKeychainGroup") == (private if tunnel and inbox else None),
+            "Incorrect private Keychain group")
+    require(info.get("SessionKeychainGroup") == (session if tunnel else None), "Incorrect session Keychain group")
     network = entitlements.get("com.apple.developer.networking.networkextension", [])
     groups = entitlements.get("com.apple.security.application-groups", [])
     require(network == (["packet-tunnel-provider"] if tunnel else []), "Unexpected VPN access")
@@ -42,18 +53,42 @@ def check_access(host_id, info, entitlements, *, tunnel, inbox):
     require(info.get("ImportGroupIdentifier") == (group if inbox else None), "Incorrect import group")
 
 
+def check_project(root):
+    # Test the target assignments before a signing team is available.
+    prefix, host = "AB1234CDEF", "com.example.ripdpi"
+    for directory, path, suffix, tunnel, inbox in [
+        ("App", "App/Host.entitlements", "", True, True),
+        ("PacketTunnel", "NetworkExtension.entitlements", ".PacketTunnel", True, False),
+        ("ShareExtension", "ShareExtension/Share.entitlements", ".ShareExtension", False, True),
+    ]:
+        def expand(path):
+            text = path.read_text().replace("$(AppIdentifierPrefix)", prefix + ".")
+            text = text.replace("$(PRODUCT_BUNDLE_IDENTIFIER)", host + suffix)
+            return plistlib.loads(text.replace("$(RIPDPI_BUNDLE_ID)", host).encode())
+
+        info = expand(root / directory / "Info.plist")
+        access = expand(root / path)
+        access["application-identifier"] = prefix + "." + host + suffix
+        check_access(host, prefix, info, access, tunnel=tunnel, inbox=inbox)
+    print("Checked Keychain, App Group and VPN access in the project files.")
+
+
 def main():
-    require(len(sys.argv) == 2, "Usage: python3 scripts/verify-signed.py path/to/RIPDPI.app")
+    require(len(sys.argv) == 2, "Usage: python3 scripts/verify-signed.py path/to/RIPDPI.app | --check-project")
     app = Path(sys.argv[1]).resolve()
     root = Path(__file__).resolve().parents[1]
+    if sys.argv[1] == "--check-project":
+        check_project(root)
+        return
     revision = (root / "RipdpiKit.revision").read_bytes()
     host, team, host_access = check(app, revision)
     provider, provider_team, provider_access = check(app / "PlugIns/PacketTunnel.appex", revision)
     share, share_team, share_access = check(app / "PlugIns/ShareExtension.appex", revision)
     identifier = host["CFBundleIdentifier"]
-    check_access(identifier, host, host_access, tunnel=True, inbox=True)
-    check_access(identifier, provider, provider_access, tunnel=True, inbox=False)
-    check_access(identifier, share, share_access, tunnel=False, inbox=True)
+    prefix = host_access["application-identifier"].split(".", 1)[0]
+    check_access(identifier, prefix, host, host_access, tunnel=True, inbox=True)
+    check_access(identifier, prefix, provider, provider_access, tunnel=True, inbox=False)
+    check_access(identifier, prefix, share, share_access, tunnel=False, inbox=True)
     require(share["CFBundleIdentifier"] == identifier + ".ShareExtension", "Unexpected share identifier")
     require(share["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.share-services",
             "Unexpected share extension type")

@@ -20,7 +20,11 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ImportGroupIdentifier</key>
 	<string>group.$(RIPDPI_BUNDLE_ID).imports</string>
+	<key>LibraryKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(RIPDPI_BUNDLE_ID)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan a QR code to import profiles or a subscription.</string>
+	<key>SessionKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(RIPDPI_BUNDLE_ID).sessions</string>
 </dict>
 </plist>

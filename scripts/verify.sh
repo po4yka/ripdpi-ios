@@ -9,6 +9,7 @@ if [[ ! -d .build/RipdpiKit/build/CRipdpi.xcframework ]] ||
 fi
 
 python3 scripts/verify-import.py
+python3 scripts/verify-signed.py --check-project
 
 device="${RIPDPI_IOS_SIMULATOR:-}"
 if [[ -z $device ]]; then

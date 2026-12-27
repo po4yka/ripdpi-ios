@@ -10,5 +10,10 @@
 	<array>
 		<string>group.$(RIPDPI_BUNDLE_ID).imports</string>
 	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+		<string>$(AppIdentifierPrefix)$(RIPDPI_BUNDLE_ID).sessions</string>
+	</array>
 </dict>
 </plist>

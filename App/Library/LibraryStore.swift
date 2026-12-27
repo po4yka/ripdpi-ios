@@ -28,15 +28,32 @@ actor LibraryStore {
     nonisolated var file: URL { directory.appending(path: "library-v1") }
 
     nonisolated var keyQuery: [String: Any] {
-        [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "RIPDPI.ProfileKey",
             kSecAttrAccount as String: account
         ]
+        // An unscoped query also searches the session group. Keep the library key host-only.
+        #if !targetEnvironment(simulator)
+        query[kSecAttrAccessGroup as String] = Bundle.main.object(forInfoDictionaryKey: "LibraryKeychainGroup") as? String ?? ""
+        #endif
+        return query
+    }
+
+    static func isPrivateGroup(_ value: String?, bundleID: String?) -> Bool {
+        guard let value, let bundleID, !bundleID.isEmpty else { return false }
+        let prefix = value.prefix(while: { $0 != "." })
+        return prefix.utf8.count == 10 && prefix.utf8.allSatisfy { (65...90).contains($0) || (48...57).contains($0) }
+            && value == "\(prefix).\(bundleID)"
     }
 
     private func key(create: Bool) throws -> SymmetricKey {
         var query = keyQuery
+        #if !targetEnvironment(simulator)
+        guard Self.isPrivateGroup(query[kSecAttrAccessGroup as String] as? String, bundleID: Bundle.main.bundleIdentifier) else {
+            throw LibraryError.storage
+        }
+        #endif
         query[kSecReturnData as String] = true
         var value: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &value)
