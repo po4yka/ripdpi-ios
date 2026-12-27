@@ -1,3 +1,4 @@
+import NetworkExtension
 import SwiftUI
 
 struct NetworkChecksView: View {
@@ -58,6 +59,9 @@ struct NetworkChecksView: View {
                 }
                 .accessibilityIdentifier("checkDownload")
                 .disabled(pending != nil || address.isEmpty || expected.isEmpty || !configurationKnown)
+                #if DEBUG
+                ProfileSwitchControls(address: address, expected: expected, checking: pending != nil)
+                #endif
                 if let bytes {
                     LabeledContent("Matching bytes", value: bytes.formatted())
                     Text("The response matched. This does not prove which interface carried the request.")
@@ -148,3 +152,89 @@ struct NetworkChecksView: View {
         }
     }
 }
+
+#if DEBUG
+private struct ProfileSwitchControls: View {
+    let address: String
+    let expected: String
+    let checking: Bool
+    @Environment(TunnelController.self) private var tunnel
+    @Environment(Library.self) private var library
+    @AppStorage("disconnectOnSleep") private var disconnectOnSleep = false
+    @State private var request: Request?
+    @State private var candidateID: UUID?
+
+    private struct Request: Identifiable {
+        let id = UUID()
+        let plan: ProfileSwitch
+        let check: HTTPSCheck
+        let restoring: Bool
+    }
+
+    var body: some View {
+        if tunnel.switching {
+            Button("Stop switching", role: .destructive) { tunnel.disconnect() }
+        } else if tunnel.supported {
+            if tunnel.pendingRecovery || (tunnel.status == .connected && library.profiles.count > 1) {
+                if !tunnel.pendingRecovery {
+                    Picker("Profile", selection: $candidateID) {
+                        Text("Select profile").tag(nil as UUID?)
+                        ForEach(library.profiles.filter { $0.id != tunnel.configuredProfileID }) { profile in
+                            Text(verbatim: profile.name + " · " + (profile.transport == .trojan ? "Trojan" : "SOCKS5") + " · " + profile.endpoint).tag(Optional(profile.id))
+                        }
+                    }
+                    .privacySensitive()
+                }
+                let title: LocalizedStringKey = tunnel.pendingRecovery ? "Restore previous profile" : "Switch to selected profile"
+                Button(title) {
+                    do {
+                        let check = try HTTPSCheck(address: address, expectedText: expected)
+                        let plan = try tunnel.switchPlan(in: library, candidateID: candidateID,
+                                                         disconnectOnSleep: disconnectOnSleep)
+                        request = Request(plan: plan, check: check, restoring: tunnel.pendingRecovery)
+                    } catch is HTTPSCheck.Failure {
+                        tunnel.error = String(localized: "Enter a valid HTTPS URL and 1 to 4096 bytes of expected text.")
+                    } catch {
+                        tunnel.error = String(localized: "Could not prepare the profile switch. Check the profiles and VPN settings.")
+                    }
+                }
+                .disabled(checking || tunnel.busy || library.busy || address.isEmpty || expected.isEmpty ||
+                          (!tunnel.pendingRecovery && candidateID == nil))
+                .alert(item: $request) { request in
+                    let previous = request.plan.previous.profile.name
+                    let target = request.restoring ? previous : previous + " → " + request.plan.candidate.profile.name
+                    let host = ProfileImport.displayHost(request.check.url)
+                    let notice = String(localized: "The app checks the current, selected and restored connections with this URL. The server sees your address. Traffic can go directly during a switch. A matching response cannot prove which interface carried it.")
+                    let profiles = request.restoring ? [request.plan.previous.profile] :
+                        [request.plan.previous.profile, request.plan.candidate.profile]
+                    var notices = [notice]
+                    if profiles.contains(where: { $0.transport == .socks5 }) {
+                        notices.append(String(localized: "SOCKS5 does not encrypt traffic. The server can see destinations and unencrypted data. The DNS resolver receives domain queries. Use only services and networks you trust."))
+                    }
+                    if profiles.contains(where: { $0.transport == .trojan }) {
+                        notices.append(String(localized: "Trojan VPN has not been verified on an iPhone. Use it only for testing."))
+                    }
+                    return Alert(title: Text("Check and switch profiles?"),
+                                 message: Text(verbatim: target + "\n" + host + "\n\n" + notices.joined(separator: "\n\n")),
+                                 primaryButton: .default(Text("Connect")) {
+                                    candidateID = nil
+                                    Task {
+                                        await tunnel.switchProfile(request.plan, in: library, check: request.check,
+                                                                   restoring: request.restoring)
+                                    }
+                                 }, secondaryButton: .cancel())
+                }
+            }
+            if tunnel.pendingRecovery {
+                Button("Forget recovery", role: .destructive) { tunnel.forgetRecovery() }
+                    .disabled(tunnel.busy)
+            }
+            if tunnel.switchResult == .restored {
+                Text("The previous profile was restored. The HTTPS response matched.")
+            } else if tunnel.switchResult == .switched {
+                Text("The profile changed. The HTTPS response matched.")
+            }
+        }
+    }
+}
+#endif

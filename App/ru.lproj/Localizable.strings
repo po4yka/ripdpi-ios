@@ -20,6 +20,7 @@
 "Cellular" = "Сотовая сеть";
 "Check DNS through SOCKS5" = "Проверить DNS через SOCKS5";
 "Check HTTPS response" = "Проверить ответ HTTPS";
+"Check and switch profiles?" = "Проверить и сменить профиль?";
 "Check download" = "Проверить загрузку";
 "Check server" = "Проверить сервер";
 "Check the SOCKS5 address, port and DNS address." = "Проверьте адрес SOCKS5, порт и адрес DNS.";
@@ -44,6 +45,7 @@
 "Could not access the library. Try again." = "Не удалось получить доступ к библиотеке. Повторите попытку.";
 "Could not download the complete test file." = "Не удалось загрузить проверочный файл целиком.";
 "Could not download the subscription." = "Не удалось загрузить подписку.";
+"Could not prepare the profile switch. Check the profiles and VPN settings." = "Не удалось подготовить смену профиля. Проверьте профили и настройки VPN.";
 "Could not read the VPN configuration." = "Не удалось прочитать конфигурацию VPN.";
 "Could not remove the VPN configuration." = "Не удалось удалить конфигурацию VPN.";
 "Could not resolve the server. Try again." = "Не удалось определить адрес сервера. Повторите попытку.";
@@ -87,6 +89,7 @@
 "Ethernet" = "Ethernet";
 "Expected text" = "Ожидаемый текст";
 "Extension memory" = "Память расширения";
+"Forget recovery" = "Удалить данные восстановления";
 "HTTPS URL without query parameters" = "HTTPS-адрес без параметров запроса";
 "HTTPS subscription URL" = "HTTPS-ссылка подписки";
 "Handshake time" = "Время согласования";
@@ -168,6 +171,7 @@
 "Reset library?" = "Сбросить библиотеку?";
 "Resolve" = "Определить адрес";
 "Resolve server address" = "Узнать адрес сервера";
+"Restore previous profile" = "Восстановить предыдущий профиль";
 "Review" = "Проверить";
 "Review VPN settings" = "Проверить настройки VPN";
 "Review changes" = "Проверка изменений";
@@ -193,7 +197,9 @@
 "Sleep settings apply when you connect or reconnect in this app." = "Настройки сна применяются при подключении или переподключении в приложении.";
 "Source" = "Источник";
 "Source code" = "Исходный код";
+"Stop switching" = "Остановить переключение";
 "Subscription" = "Подписка";
+"Switch to selected profile" = "Переключиться на выбранный профиль";
 "System" = "Как в системе";
 "System VPN" = "Системный VPN";
 "TCP to DNS" = "TCP до DNS-сервера";
@@ -209,13 +215,17 @@
 "The VPN is not connected. The test server receives the URL and your network address." = "VPN не подключён. Сервер проверки получит URL и ваш сетевой адрес.";
 "The VPN status does not verify internet access." = "Статус VPN не подтверждает доступ к интернету.";
 "The active profile is unavailable." = "Активный профиль недоступен.";
+"The app checks the current, selected and restored connections with this URL. The server sees your address. Traffic can go directly during a switch. A matching response cannot prove which interface carried it." = "Приложение проверяет текущее, выбранное и восстановленное подключения по этому URL. Сервер видит ваш адрес. При переключении трафик может идти напрямую. По совпадению ответа нельзя установить, через какой интерфейс он пришёл.";
 "The import contains the same server and port more than once." = "В данных для импорта повторяется один и тот же сервер с одинаковым портом.";
 "The library already contains this server and port." = "Этот сервер с таким портом уже есть в библиотеке.";
 "The library changed. Try again." = "Список профилей изменился. Повторите попытку.";
 "The library is damaged and cannot be opened." = "Библиотека повреждена. Открыть её невозможно.";
 "The library key is missing. Your saved profiles cannot be decrypted." = "Ключ библиотеки утрачен. Расшифровать сохранённые профили невозможно.";
+"The previous profile was restored. The HTTPS response matched." = "Предыдущий профиль восстановлен. Ответ HTTPS совпал с ожидаемым.";
+"The profile changed. The HTTPS response matched." = "Профиль изменён. Ответ HTTPS совпал с ожидаемым.";
 "The profile contains unsupported settings. Nothing was imported." = "Профиль содержит неподдерживаемые настройки. Импорт отменён.";
 "The profile data exceeds 512 KiB." = "Размер данных превышает 512 КиБ.";
+"The profile switch failed. VPN protection is not confirmed. Restore the previous profile in Diagnostics." = "Не удалось сменить профиль. Защита VPN не подтверждена. Восстановите предыдущий профиль в разделе «Диагностика».";
 "The report excludes addresses, profile names and subscription details." = "Отчёт не содержит адресов, названий профилей и данных подписок.";
 "The response differs from the expected text." = "Ответ отличается от ожидаемого текста.";
 "The response matched. This does not prove which interface carried the request." = "Ответ совпал. По этому результату нельзя определить, через какой интерфейс прошёл запрос.";

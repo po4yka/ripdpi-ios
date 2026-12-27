@@ -20,6 +20,7 @@
 "Cellular" = "Cellular";
 "Check DNS through SOCKS5" = "Check DNS through SOCKS5";
 "Check HTTPS response" = "Check HTTPS response";
+"Check and switch profiles?" = "Check and switch profiles?";
 "Check download" = "Check download";
 "Check server" = "Check server";
 "Check the SOCKS5 address, port and DNS address." = "Check the SOCKS5 address, port and DNS address.";
@@ -44,6 +45,7 @@
 "Could not access the library. Try again." = "Could not access the library. Try again.";
 "Could not download the complete test file." = "Could not download the complete test file.";
 "Could not download the subscription." = "Could not download the subscription.";
+"Could not prepare the profile switch. Check the profiles and VPN settings." = "Could not prepare the profile switch. Check the profiles and VPN settings.";
 "Could not read the VPN configuration." = "Could not read the VPN configuration.";
 "Could not remove the VPN configuration." = "Could not remove the VPN configuration.";
 "Could not resolve the server. Try again." = "Could not resolve the server. Try again.";
@@ -87,6 +89,7 @@
 "Ethernet" = "Ethernet";
 "Expected text" = "Expected text";
 "Extension memory" = "Extension memory";
+"Forget recovery" = "Forget recovery";
 "HTTPS URL without query parameters" = "HTTPS URL without query parameters";
 "HTTPS subscription URL" = "HTTPS subscription URL";
 "Handshake time" = "Handshake time";
@@ -168,6 +171,7 @@
 "Reset library?" = "Reset library?";
 "Resolve" = "Resolve";
 "Resolve server address" = "Resolve server address";
+"Restore previous profile" = "Restore previous profile";
 "Review" = "Review";
 "Review VPN settings" = "Review VPN settings";
 "Review changes" = "Review changes";
@@ -193,7 +197,9 @@
 "Sleep settings apply when you connect or reconnect in this app." = "Sleep settings apply when you connect or reconnect in this app.";
 "Source" = "Source";
 "Source code" = "Source code";
+"Stop switching" = "Stop switching";
 "Subscription" = "Subscription";
+"Switch to selected profile" = "Switch to selected profile";
 "System" = "System";
 "System VPN" = "System VPN";
 "TCP to DNS" = "TCP to DNS";
@@ -209,13 +215,17 @@
 "The VPN is not connected. The test server receives the URL and your network address." = "The VPN is not connected. The test server receives the URL and your network address.";
 "The VPN status does not verify internet access." = "The VPN status does not verify internet access.";
 "The active profile is unavailable." = "The active profile is unavailable.";
+"The app checks the current, selected and restored connections with this URL. The server sees your address. Traffic can go directly during a switch. A matching response cannot prove which interface carried it." = "The app checks the current, selected and restored connections with this URL. The server sees your address. Traffic can go directly during a switch. A matching response cannot prove which interface carried it.";
 "The import contains the same server and port more than once." = "The import contains the same server and port more than once.";
 "The library already contains this server and port." = "The library already contains this server and port.";
 "The library changed. Try again." = "The library changed. Try again.";
 "The library is damaged and cannot be opened." = "The library is damaged and cannot be opened.";
 "The library key is missing. Your saved profiles cannot be decrypted." = "The library key is missing. Your saved profiles cannot be decrypted.";
+"The previous profile was restored. The HTTPS response matched." = "The previous profile was restored. The HTTPS response matched.";
+"The profile changed. The HTTPS response matched." = "The profile changed. The HTTPS response matched.";
 "The profile contains unsupported settings. Nothing was imported." = "The profile contains unsupported settings. Nothing was imported.";
 "The profile data exceeds 512 KiB." = "The profile data exceeds 512 KiB.";
+"The profile switch failed. VPN protection is not confirmed. Restore the previous profile in Diagnostics." = "The profile switch failed. VPN protection is not confirmed. Restore the previous profile in Diagnostics.";
 "The report excludes addresses, profile names and subscription details." = "The report excludes addresses, profile names and subscription details.";
 "The response differs from the expected text." = "The response differs from the expected text.";
 "The response matched. This does not prove which interface carried the request." = "The response matched. This does not prove which interface carried the request.";
