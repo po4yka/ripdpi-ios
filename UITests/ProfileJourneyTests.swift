@@ -128,6 +128,46 @@ final class ProfileJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testTrojanPreviewHidesPasswordAndDoesNotSaveOnCancel() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let profiles = app.tabBars.buttons["Profiles"]
+        XCTAssertTrue(profiles.waitForExistence(timeout: 15))
+        profiles.tap()
+        app.buttons["addMenu"].tap()
+        app.buttons["Add profile"].firstMatch.tap()
+        let transport = app.segmentedControls.buttons["Trojan"]
+        XCTAssertTrue(transport.waitForExistence(timeout: 5))
+        transport.tap()
+        let save = app.buttons["saveProfile"]
+        XCTAssertFalse(save.isEnabled)
+        for (id, value) in [("profileName", "Lab session"), ("server", "192.0.2.8"),
+                            ("trojanServerName", "edge.example"), ("dns", "192.0.2.53")] {
+            let field = app.textFields[id]
+            field.tap()
+            field.typeText(value)
+        }
+        XCTAssertFalse(save.isEnabled)
+        let password = app.secureTextFields["trojanPassword"]
+        password.tap()
+        password.typeText("private-test-value")
+        save.tap()
+        XCTAssertTrue(app.buttons["confirmProfile"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.debugDescription.contains("private-test-value"))
+        let selected = app.descendants(matching: .any)["reviewTransport"]
+        XCTAssertTrue(selected.waitForExistence(timeout: 5))
+        XCTAssertEqual(selected.value as? String, "Trojan")
+        let preview = XCTAttachment(screenshot: app.screenshot())
+        preview.lifetime = .keepAlways
+        add(preview)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(profiles.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No profiles"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testCreateRestoreAndRemoveProfile() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

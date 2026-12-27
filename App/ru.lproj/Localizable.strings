@@ -23,6 +23,7 @@
 "Check download" = "Проверить загрузку";
 "Check server" = "Проверить сервер";
 "Check the SOCKS5 address, port and DNS address." = "Проверьте адрес SOCKS5, порт и адрес DNS.";
+"Check the TLS server name and password." = "Проверьте имя сервера TLS и пароль.";
 "Check the VPN configurations in Settings before continuing." = "Прежде чем продолжить, проверьте конфигурации VPN в настройках.";
 "Check the profile address, port and DNS server." = "Проверьте адрес профиля, порт и DNS-сервер.";
 "Check the proxy" = "Проверить прокси";
@@ -34,6 +35,7 @@
 "Choose file" = "Выбрать файл";
 "Connect" = "Подключить";
 "Connect to this SOCKS5 server?" = "Подключиться к этому SOCKS5-серверу?";
+"Connect to this Trojan server?" = "Подключиться к этому серверу Trojan?";
 "Connected" = "Подключено";
 "Connecting" = "Подключение…";
 "Connecting in RIPDPI will replace the profile installed in iOS." = "При подключении из RIPDPI приложение заменит профиль, установленный в iOS.";
@@ -128,6 +130,7 @@
 "Packets from old sessions" = "Пакеты прошлых сеансов";
 "Packets received" = "Принято пакетов";
 "Packets sent" = "Отправлено пакетов";
+"Password" = "Пароль";
 "Paste a SOCKS5 link, a profile list or an HTTPS subscription URL. Files can be TXT, JSON or CONF, up to 512 KiB." = "Вставьте ссылку SOCKS5, список профилей или HTTPS-ссылку на подписку. Подойдут файлы TXT, JSON или CONF до 512 КиБ.";
 "Paste one text item with a link or a list of profiles." = "Вставьте одну ссылку или список профилей в виде текста.";
 "Path reconnects" = "Переподключений при смене сети";
@@ -170,6 +173,7 @@
 "Review changes" = "Проверка изменений";
 "Review the profiles before saving. Downloading a subscription requires a separate confirmation." = "Проверьте профили перед сохранением. Для загрузки подписки потребуется отдельное подтверждение.";
 "SOCKS5" = "SOCKS5";
+"SOCKS5 checks are unavailable for Trojan profiles." = "Проверки SOCKS5 недоступны для профилей Trojan.";
 "SOCKS5 does not encrypt traffic. Saving these changes does not start or switch the VPN." = "SOCKS5 не шифрует трафик. При сохранении VPN не запускается и подключение не меняется.";
 "SOCKS5 does not encrypt traffic. The server can see destinations and unencrypted data. The DNS resolver receives domain queries. Use only services and networks you trust." = "SOCKS5 не шифрует трафик. Сервер видит адреса назначения и незашифрованные данные. DNS-сервер получает запросы доменных имён. Используйте только доверенные сервисы и сети.";
 "SOCKS5 greeting" = "Приветствие SOCKS5";
@@ -193,6 +197,8 @@
 "System" = "Как в системе";
 "System VPN" = "Системный VPN";
 "TCP to DNS" = "TCP до DNS-сервера";
+"TLS server name" = "Имя сервера TLS";
+"The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust." = "Сервер Trojan видит адреса назначения. DNS-сервер получает запросы доменных имён. Выбирайте только доверенные сервисы.";
 "The VPN configuration changed. Select the profile again." = "Конфигурация VPN изменилась. Выберите профиль ещё раз.";
 "The VPN configuration is unavailable." = "Конфигурация VPN недоступна.";
 "The VPN did not disconnect in time." = "Не удалось отключить VPN за отведённое время.";
@@ -228,6 +234,10 @@
 "Timed out" = "Время ожидания истекло";
 "To be removed" = "Будут удалены";
 "Transport" = "Транспорт";
+"Trojan" = "Trojan";
+"Trojan VPN has not been verified on an iPhone. Use it only for testing." = "VPN с Trojan ещё не проверен на iPhone. Используйте его только для испытаний.";
+"Trojan connections are unavailable in this build." = "В этой сборке подключения через Trojan недоступны.";
+"Trojan test profiles store the TLS name and password in the Keychain. Only RIPDPI and its VPN extension can read them while the iPhone is unlocked. Deleting the profile removes these credentials." = "В тестовых профилях Trojan имя TLS и пароль хранятся в Связке ключей. Доступ к ним есть только у RIPDPI и его VPN-расширения, пока iPhone разблокирован. При удалении профиля эти данные удаляются.";
 "Try again" = "Повторить";
 "Tunnel statistics" = "Статистика туннеля";
 "Tunnel statistics unavailable. Retrying…" = "Статистика туннеля недоступна. Повторяем запрос…";

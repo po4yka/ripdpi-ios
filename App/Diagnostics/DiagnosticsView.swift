@@ -109,7 +109,16 @@ struct DiagnosticsView: View {
             }
 
             if let profile {
-                serverSection(profile)
+                if profile.transport == .socks5 {
+                    serverSection(profile)
+                } else {
+                    Section {
+                        LabeledContent("Profile", value: profile.name).privacySensitive()
+                        LabeledContent("Transport") { Text("Trojan") }
+                    } footer: {
+                        Text("SOCKS5 checks are unavailable for Trojan profiles.")
+                    }
+                }
             } else {
                 Text("Select a profile to check its server.").foregroundStyle(.secondary)
             }
@@ -147,7 +156,8 @@ struct DiagnosticsView: View {
 
             Section {
                 ShareLink(item: Self.report(link: link, connected: configurationKnown ? connected : nil,
-                                            check: check.result, stats: statsUnavailable ? nil : stats)) {
+                                            check: profile?.transport == .socks5 ? check.result : nil,
+                                            stats: statsUnavailable ? nil : stats)) {
                     Label("Share report", systemImage: "square.and.arrow.up")
                 }
             } footer: {
@@ -168,7 +178,7 @@ struct DiagnosticsView: View {
             }
         }
         .task(id: check.request) {
-            guard let request = check.request, let profile else { return }
+            guard let request = check.request, let profile, profile.transport == .socks5 else { return }
             let result = await ServerCheck.run(server: profile.server, port: profile.port,
                                                dns: request.includeDNS ? profile.dns : nil)
             guard !Task.isCancelled else { return }

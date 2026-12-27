@@ -5,6 +5,7 @@ struct PrivacyPolicyView: View {
         List {
             Section("On this iPhone") {
                 Text("RIPDPI encrypts profiles and subscription URLs with a key that stays on this iPhone. The library is excluded from backups. iOS stores the installed VPN configuration separately.")
+                Text("Trojan test profiles store the TLS name and password in the Keychain. Only RIPDPI and its VPN extension can read them while the iPhone is unlocked. Deleting the profile removes these credentials.")
                 Text("QR codes are read on this iPhone. Shared items wait in a protected file for up to five minutes. RIPDPI removes the file when it reads the item or finds that it has expired. The VPN extension cannot read it.")
                 Text("Remove the VPN configuration in Settings. Delete profiles and subscriptions in Profiles.")
             }

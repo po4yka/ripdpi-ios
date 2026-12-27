@@ -35,6 +35,11 @@ struct ProfileEditor: View {
     @State private var name = ""
     @State private var server = ""
     @State private var port = "1080"
+    #if DEBUG
+    @State private var trojan = false
+    @State private var serverName = ""
+    @State private var password = ""
+    #endif
     @State private var dns = ""
     @State private var url = ""
     @State private var input: Data?
@@ -67,6 +72,11 @@ struct ProfileEditor: View {
     }
 
     private var blocked: Bool {
+        #if DEBUG
+        if trojan {
+            return serverName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty
+        }
+        #endif
         guard case .batch = review else { return false }
         return review?.conflicts(in: library.profiles).isEmpty == false
     }
@@ -79,8 +89,7 @@ struct ProfileEditor: View {
                 } else {
                     Form {
                         if let review {
-                            ImportReviewSections(review: review, conflicts: review.conflicts(in: library.profiles))
-                                .privacySensitive()
+                            preview(review).privacySensitive()
                         } else if let request {
                             Section {
                                 LabeledContent("Source", value: request.host)
@@ -144,12 +153,69 @@ struct ProfileEditor: View {
                 }
             }
             .interactiveDismissDisabled(pending != nil)
-            .onDisappear { pending?.cancel() }
+            .onDisappear {
+                pending?.cancel()
+                #if DEBUG
+                password = ""
+                #endif
+            }
         }
+    }
+
+    @ViewBuilder private func preview(_ review: ImportReview) -> some View {
+        let imported = ImportReviewSections(review: review, conflicts: review.conflicts(in: library.profiles))
+        #if DEBUG
+        if trojan, case .save(let profile, nil) = review {
+            Section {
+                LabeledContent("Transport") { Text("Trojan") }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("reviewTransport")
+                    .accessibilityLabel("Transport")
+                    .accessibilityValue("Trojan")
+                LabeledContent("Name", value: profile.name)
+                LabeledContent("Server IPv4 address", value: profile.endpoint)
+                LabeledContent("TLS server name", value: serverName)
+                LabeledContent("DNS", value: profile.dns)
+                if !review.conflicts(in: library.profiles).isEmpty {
+                    Label("Another profile uses this server and port.", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+            } footer: {
+                Text("Trojan VPN has not been verified on an iPhone. Use it only for testing.")
+            }
+        } else {
+            imported
+        }
+        #else
+        imported
+        #endif
+    }
+
+    private var manualHint: LocalizedStringKey {
+        #if DEBUG
+        if trojan { return "Trojan VPN has not been verified on an iPhone. Use it only for testing." }
+        #endif
+        return "Use SOCKS5 without authentication. The UDP relay must use the server’s IP address. DNS needs a different address."
     }
 
     @ViewBuilder private var fields: some View {
         Section {
+            #if DEBUG
+            if case .manual(nil) = editor {
+                Picker("Transport", selection: $trojan) {
+                    Text("SOCKS5").tag(false)
+                    Text("Trojan").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("transport")
+                .onChange(of: trojan) { _, enabled in
+                    if port == (enabled ? "1080" : "443") { port = enabled ? "443" : "1080" }
+                    password = ""
+                    serverName = ""
+                    error = nil
+                }
+            }
+            #endif
             if input == nil || !url.isEmpty {
                 TextField("Name", text: $name)
                     .accessibilityIdentifier("profileName")
@@ -163,6 +229,17 @@ struct ProfileEditor: View {
                         .accessibilityIdentifier("port")
                         .multilineTextAlignment(.trailing).keyboardType(.numberPad)
                 }
+                #if DEBUG
+                if trojan {
+                    TextField("TLS server name", text: $serverName)
+                        .textInputAutocapitalization(.never).keyboardType(.URL)
+                        .accessibilityIdentifier("trojanServerName")
+                        .privacySensitive()
+                    SecureField("Password", text: $password)
+                        .textInputAutocapitalization(.never)
+                        .accessibilityIdentifier("trojanPassword")
+                }
+                #endif
             } else if input == nil {
                 SecureField("HTTPS subscription URL", text: $url)
                     .keyboardType(.URL).textInputAutocapitalization(.never)
@@ -174,7 +251,7 @@ struct ProfileEditor: View {
                 .keyboardType(.numbersAndPunctuation).accessibilityIdentifier("dns")
         } footer: {
             if case .manual = editor {
-                Text("Use SOCKS5 without authentication. The UDP relay must use the server’s IP address. DNS needs a different address.")
+                Text(manualHint)
             } else {
                 Text("Review the profiles before saving. Downloading a subscription requires a separate confirmation.")
             }
@@ -193,7 +270,7 @@ struct ProfileEditor: View {
     }
 
     private func proceed() {
-        guard pending == nil else { return }
+        guard pending == nil, !blocked else { return }
         error = nil
         pending = Task { @MainActor in
             defer { pending = nil }
@@ -224,6 +301,14 @@ struct ProfileEditor: View {
     private func prepare() async throws {
         let resolver = dns.trimmingCharacters(in: .whitespacesAndNewlines)
         if case .manual(let old) = editor {
+            guard old?.transport != .trojan else { throw LibraryError.managed }
+            #if DEBUG
+            if trojan {
+                serverName = serverName.trimmingCharacters(in: .whitespacesAndNewlines)
+                do { _ = try TrojanSecret(serverName: serverName, password: password).encoded() }
+                catch { throw LibraryError.blocked(String(localized: "Check the TLS server name and password.")) }
+            }
+            #endif
             var profile = old ?? Profile(name: name, server: server, port: 0, dns: resolver)
             profile.name = name
             profile.server = server.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -261,6 +346,14 @@ struct ProfileEditor: View {
                     throw LibraryError.blocked(reason)
                 }
             }
+            #if DEBUG
+            if trojan {
+                guard case .manual(nil) = editor, old == nil else { throw LibraryError.changed }
+                try await library.saveTrojan(profile, serverName: serverName, password: password)
+                password = ""
+                return
+            }
+            #endif
             try await library.save(profile)
         case .batch(let profiles): try await library.importProfiles(profiles)
         case .subscription(let preview):

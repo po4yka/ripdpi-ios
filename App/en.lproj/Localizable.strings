@@ -23,6 +23,7 @@
 "Check download" = "Check download";
 "Check server" = "Check server";
 "Check the SOCKS5 address, port and DNS address." = "Check the SOCKS5 address, port and DNS address.";
+"Check the TLS server name and password." = "Check the TLS server name and password.";
 "Check the VPN configurations in Settings before continuing." = "Check the VPN configurations in Settings before continuing.";
 "Check the profile address, port and DNS server." = "Check the profile address, port and DNS server.";
 "Check the proxy" = "Check the proxy";
@@ -34,6 +35,7 @@
 "Choose file" = "Choose file";
 "Connect" = "Connect";
 "Connect to this SOCKS5 server?" = "Connect to this SOCKS5 server?";
+"Connect to this Trojan server?" = "Connect to this Trojan server?";
 "Connected" = "Connected";
 "Connecting" = "Connecting";
 "Connecting in RIPDPI will replace the profile installed in iOS." = "Connecting in RIPDPI will replace the profile installed in iOS.";
@@ -128,6 +130,7 @@
 "Packets from old sessions" = "Packets from old sessions";
 "Packets received" = "Packets received";
 "Packets sent" = "Packets sent";
+"Password" = "Password";
 "Paste a SOCKS5 link, a profile list or an HTTPS subscription URL. Files can be TXT, JSON or CONF, up to 512 KiB." = "Paste a SOCKS5 link, a profile list or an HTTPS subscription URL. Files can be TXT, JSON or CONF, up to 512 KiB.";
 "Paste one text item with a link or a list of profiles." = "Paste one text item with a link or a list of profiles.";
 "Path reconnects" = "Path reconnects";
@@ -170,6 +173,7 @@
 "Review changes" = "Review changes";
 "Review the profiles before saving. Downloading a subscription requires a separate confirmation." = "Review the profiles before saving. Downloading a subscription requires a separate confirmation.";
 "SOCKS5" = "SOCKS5";
+"SOCKS5 checks are unavailable for Trojan profiles." = "SOCKS5 checks are unavailable for Trojan profiles.";
 "SOCKS5 does not encrypt traffic. Saving these changes does not start or switch the VPN." = "SOCKS5 does not encrypt traffic. Saving these changes does not start or switch the VPN.";
 "SOCKS5 does not encrypt traffic. The server can see destinations and unencrypted data. The DNS resolver receives domain queries. Use only services and networks you trust." = "SOCKS5 does not encrypt traffic. The server can see destinations and unencrypted data. The DNS resolver receives domain queries. Use only services and networks you trust.";
 "SOCKS5 greeting" = "SOCKS5 greeting";
@@ -193,6 +197,8 @@
 "System" = "System";
 "System VPN" = "System VPN";
 "TCP to DNS" = "TCP to DNS";
+"TLS server name" = "TLS server name";
+"The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust." = "The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust.";
 "The VPN configuration changed. Select the profile again." = "The VPN configuration changed. Select the profile again.";
 "The VPN configuration is unavailable." = "The VPN configuration is unavailable.";
 "The VPN did not disconnect in time." = "The VPN did not disconnect in time.";
@@ -228,6 +234,10 @@
 "Timed out" = "Timed out";
 "To be removed" = "To be removed";
 "Transport" = "Transport";
+"Trojan" = "Trojan";
+"Trojan VPN has not been verified on an iPhone. Use it only for testing." = "Trojan VPN has not been verified on an iPhone. Use it only for testing.";
+"Trojan connections are unavailable in this build." = "Trojan connections are unavailable in this build.";
+"Trojan test profiles store the TLS name and password in the Keychain. Only RIPDPI and its VPN extension can read them while the iPhone is unlocked. Deleting the profile removes these credentials." = "Trojan test profiles store the TLS name and password in the Keychain. Only RIPDPI and its VPN extension can read them while the iPhone is unlocked. Deleting the profile removes these credentials.";
 "Try again" = "Try again";
 "Tunnel statistics" = "Tunnel statistics";
 "Tunnel statistics unavailable. Retrying…" = "Tunnel statistics unavailable. Retrying…";

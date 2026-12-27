@@ -15,6 +15,18 @@ struct HomeView: View {
         tunnel.active ? tunnel.activeProfile(in: library.profiles) : library.selected
     }
 
+    private var transportEnabled: Bool {
+        #if DEBUG
+        true
+        #else
+        profile?.transport != .trojan
+        #endif
+    }
+
+    private var confirmationTitle: LocalizedStringKey {
+        profile?.transport == .trojan ? "Connect to this Trojan server?" : "Connect to this SOCKS5 server?"
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
@@ -63,7 +75,7 @@ struct HomeView: View {
                     }
                 }
 
-                if let lastCheck {
+                if let lastCheck, profile?.transport == .socks5 {
                     LabeledContent("Last server check") { Text(lastCheck, style: .time) }
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -76,13 +88,26 @@ struct HomeView: View {
                     Button("Review VPN settings") { page = .settings }
                 }
                 if tunnel.status == .connected {
-                    Button("Check the proxy") { page = .diagnostics }
+                    if profile?.transport == .socks5 {
+                        Button("Check the proxy") { page = .diagnostics }
+                    }
                     Text("The VPN status does not verify internet access.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if let profile {
                     VStack(spacing: 14) {
-                        LabeledContent("SOCKS5", value: "\(profile.server):\(String(profile.port))")
+                        if profile.transport == .trojan {
+                            LabeledContent("Trojan", value: profile.endpoint)
+                            #if DEBUG
+                            Text("Trojan VPN has not been verified on an iPhone. Use it only for testing.")
+                                .font(.footnote).foregroundStyle(.orange)
+                            #else
+                            Text("Trojan connections are unavailable in this build.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            #endif
+                        } else {
+                            LabeledContent("SOCKS5", value: profile.endpoint)
+                        }
                         Divider()
                         LabeledContent("DNS", value: profile.dns)
                     }
@@ -104,18 +129,22 @@ struct HomeView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("RIPDPI")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Connect to this SOCKS5 server?", isPresented: $confirm, titleVisibility: .visible) {
+        .confirmationDialog(confirmationTitle, isPresented: $confirm, titleVisibility: .visible) {
             if let profile {
                 Button("Connect") {
                     Task {
-                        guard library.selected == profile, !library.busy, !library.isRefreshing(profile),
+                        guard transportEnabled, library.selected == profile, !library.busy, !library.isRefreshing(profile),
                               tunnel.configurationKnown, !tunnel.needsRepair else { return }
                         await tunnel.connect(profile, disconnectOnSleep: disconnectOnSleep)
                     }
                 }
             }
         } message: {
-            Text("SOCKS5 does not encrypt traffic. The server can see destinations and unencrypted data. The DNS resolver receives domain queries. Use only services and networks you trust.")
+            if profile?.transport == .trojan {
+                Text("The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust.")
+            } else {
+                Text("SOCKS5 does not encrypt traffic. The server can see destinations and unencrypted data. The DNS resolver receives domain queries. Use only services and networks you trust.")
+            }
         }
     }
 
@@ -125,7 +154,7 @@ struct HomeView: View {
         } else if tunnel.active {
             primary("Disconnect") { tunnel.disconnect() }
                 .disabled(tunnel.status == .disconnecting)
-            if tunnel.status == .connected, let profile {
+            if tunnel.status == .connected, let profile, transportEnabled {
                 Button("Reconnect") {
                     Task {
                         guard !library.busy, tunnel.activeProfile(in: library.profiles) == profile else { return }
@@ -136,7 +165,7 @@ struct HomeView: View {
             }
         } else if let profile {
             primary("Connect") { confirm = true }
-                .disabled(!tunnel.supported || !tunnel.configurationKnown || tunnel.needsRepair ||
+                .disabled(!transportEnabled || !tunnel.supported || !tunnel.configurationKnown || tunnel.needsRepair ||
                           tunnel.busy || library.busy || library.isRefreshing(profile))
         } else if library.profiles.isEmpty {
             VStack(spacing: 10) {

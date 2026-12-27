@@ -104,6 +104,10 @@ struct ProfilesView: View {
                             .foregroundStyle(library.selectedID == profile.id ? Color.accentColor : Color.secondary)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(profile.name).foregroundStyle(.primary)
+                            if profile.transport == .trojan {
+                                Label("Trojan", systemImage: "exclamationmark.triangle")
+                                    .font(.caption).foregroundStyle(.orange)
+                            }
                             Group {
                                 switch ProfileUse.state(of: profile, selectedID: library.selectedID,
                                                         known: tunnel.configurationKnown,
@@ -127,7 +131,7 @@ struct ProfilesView: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(library.selectedID == profile.id ? .isSelected : [])
                 .disabled(tunnel.locked || library.busy)
-                if profile.subscriptionID == nil {
+                if profile.subscriptionID == nil, profile.transport != .trojan {
                     Button("Edit profile", systemImage: "pencil") {
                         if canChange([profile]) { editor = .manual(profile) }
                     }.labelStyle(.iconOnly).buttonStyle(.borderless)
