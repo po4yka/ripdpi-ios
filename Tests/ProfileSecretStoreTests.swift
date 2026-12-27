@@ -1,3 +1,5 @@
+import CryptoKit
+import NetworkExtension
 import Security
 import XCTest
 @testable import RIPDPI
@@ -47,10 +49,7 @@ final class ProfileSecretStoreTests: XCTestCase {
 
     override func tearDownWithError() throws {
         guard reader != nil else { return }
-        for value in [profile, other] {
-            let status = SecItemDelete(account(value) as CFDictionary)
-            XCTAssertTrue(status == errSecSuccess || status == errSecItemNotFound)
-        }
+        try reader.removeSessions()
     }
 
     private func expect(_ failure: ProfileSecretStore.Failure, file: StaticString = #filePath, line: UInt = #line,
@@ -329,7 +328,7 @@ extension ProfileSecretStoreTests {
         XCTAssertNil(marker.range(of: Data(profile.server.utf8)))
         XCTAssertNil(marker.range(of: value))
         // Recreate the exact on-disk state after the app exits between Add and Replace.
-        try change.apply {}
+        try change.insert()
         XCTAssertEqual(try reader.read(change.binding), value)
         _ = try await disk.read(sessions: reader)
         XCTAssertThrowsError(try reader.read(change.binding))
@@ -339,11 +338,193 @@ extension ProfileSecretStoreTests {
         _ = try await disk.read(sessions: reader)
         XCTAssertEqual(try reader.read(change.binding), value)
         // A deletion committed before the process exits must finish revocation.
-        _ = try await disk.write(LibrarySnapshot(), replacing: revision)
+        let deletion = try store.change(for: linked, value: nil)
+        _ = try await disk.write(LibrarySnapshot(), replacing: revision, session: deletion)
+        try change.insert()
         try marker.write(to: disk.pendingSession)
         _ = try await disk.read(sessions: reader)
         XCTAssertThrowsError(try reader.read(change.binding))
         XCTAssertFalse(FileManager.default.fileExists(atPath: disk.pendingSession.path))
+    }
+
+    private func linked(_ profile: Profile) -> Profile {
+        var copy = profile
+        copy.transport = .trojan
+        copy.secretReference = UUID()
+        return copy
+    }
+
+    private func key(for disk: LibraryStore) throws -> SymmetricKey {
+        var query = disk.keyQuery
+        query[kSecReturnData as String] = true
+        var result: CFTypeRef?
+        XCTAssertEqual(SecItemCopyMatching(query as CFDictionary, &result), errSecSuccess)
+        return SymmetricKey(data: try XCTUnwrap(result as? Data))
+    }
+
+    func testBatchRotationAndRemovalRecoverBeforeAndAfterCommit() async throws {
+        let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
+        let disk = LibraryStore(directory: directory, account: probe.uuidString)
+        defer {
+            SecItemDelete(disk.keyQuery as CFDictionary)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let old = linked(profile)
+        let removed = linked(other)
+        var before = LibrarySnapshot()
+        before.profiles = [old, removed]
+        let initial = try before.profiles.map { try store.change(for: $0, value: secret) }
+        let revision = try await disk.write(before, replacing: nil, sessions: initial)
+        var rotated = linked(old)
+        rotated.revision += 1
+        let added = linked(Profile(name: "New", server: "192.0.2.7", port: 443, dns: profile.dns))
+        var after = LibrarySnapshot()
+        after.profiles = [rotated, added]
+        let credential = TrojanSecret(serverName: "new.example", password: UUID().uuidString)
+        let value = try credential.encoded()
+        let insertions = try after.profiles.map { try store.change(for: $0, value: value) }
+        let changes = try before.profiles.map { try store.change(for: $0, value: nil) } + insertions
+        let failing = LibraryStore(directory: directory, account: probe.uuidString) { _, _ in throw LibraryError.storage }
+        do {
+            _ = try await failing.write(after, replacing: revision, sessions: changes)
+            XCTFail("The failed commit must roll back every insertion")
+        } catch LibraryError.storage {}
+        for item in initial { XCTAssertTrue(try reader.read(item.binding) == secret) }
+        for item in insertions { XCTAssertThrowsError(try reader.read(item.binding)) }
+        let marker = try Data(contentsOf: disk.pendingSession)
+        let plaintext = try AES.GCM.open(AES.GCM.SealedBox(combined: marker), using: key(for: disk))
+        for field in [Data(credential.password.utf8), Data(credential.serverName.utf8), secret] {
+            XCTAssertNil(plaintext.range(of: field))
+        }
+        XCTAssertFalse(String(describing: credential).contains(credential.password))
+        XCTAssertFalse(String(reflecting: credential).contains(credential.serverName))
+
+        // A crash after the first insertion leaves two versions for the same profile.
+        try insertions[0].insert()
+        XCTAssertTrue(try reader.read(initial[0].binding) == secret)
+        XCTAssertTrue(try reader.read(insertions[0].binding) == value)
+        let foreign = try ProfileSecretReader(probe: UUID(), accessGroup: reader.accessGroup)
+        do {
+            _ = try await disk.read(sessions: foreign)
+            XCTFail("Another service must not consume the recovery journal")
+        } catch LibraryError.storage {}
+        let restored = try await disk.read(sessions: reader)
+        XCTAssertEqual(restored.0, before)
+        for item in initial { XCTAssertTrue(try reader.read(item.binding) == secret) }
+        for item in insertions { XCTAssertThrowsError(try reader.read(item.binding)) }
+
+        let lateError = LibraryStore(directory: directory, account: probe.uuidString) { bytes, file in
+            try bytes.write(to: file, options: [.atomic, .completeFileProtection])
+            throw LibraryError.storage
+        }
+        let committed = try await lateError.write(after, replacing: revision, sessions: changes)
+        for item in initial { XCTAssertThrowsError(try reader.read(item.binding)) }
+        for item in insertions { XCTAssertTrue(try reader.read(item.binding) == value) }
+        // Recreate the state just after the rename and before the last revocation.
+        try initial[0].insert()
+        try marker.write(to: disk.pendingSession, options: [.atomic, .completeFileProtection])
+        let recovered = try await disk.read(sessions: reader)
+        XCTAssertEqual(recovered.0, after)
+        XCTAssertEqual(recovered.1, committed)
+        XCTAssertThrowsError(try reader.read(initial[0].binding))
+        for item in insertions { XCTAssertTrue(try reader.read(item.binding) == value) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: disk.pendingSession.path))
+        do {
+            _ = try await failing.write(after, replacing: revision, sessions: changes)
+            XCTFail("A second window must not replay a stale change")
+        } catch LibraryError.changed {}
+        for item in insertions { XCTAssertTrue(try reader.read(item.binding) == value) }
+    }
+
+    func testBatchRejectsDuplicateIncompleteForeignAndOccupiedBindingsBeforeMutation() async throws {
+        let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
+        let disk = LibraryStore(directory: directory, account: probe.uuidString)
+        defer {
+            SecItemDelete(disk.keyQuery as CFDictionary)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let first = linked(profile)
+        let second = linked(other)
+        var next = LibrarySnapshot()
+        next.profiles = [first, second]
+        let a = try store.change(for: first, value: secret)
+        let b = try store.change(for: second, value: secret)
+        let separate = try ProfileSecretReader(probe: UUID(), accessGroup: reader.accessGroup)
+        defer { try? separate.removeSessions() }
+        let foreign = try ProfileSecretStore(reader: separate).change(for: second, value: secret)
+        for changes in [[], [a], [a, b, a], [a, foreign], [a, try store.change(for: second, value: nil)]] {
+            do {
+                _ = try await disk.write(next, replacing: nil, sessions: changes)
+                XCTFail("A malformed batch must not modify the library")
+            } catch LibraryError.changed {}
+            XCTAssertThrowsError(try reader.read(a.binding))
+            XCTAssertThrowsError(try reader.read(b.binding))
+            XCTAssertThrowsError(try separate.read(foreign.binding))
+        }
+        try b.insert()
+        do {
+            _ = try await disk.write(next, replacing: nil, sessions: [a, b])
+            XCTFail("An already occupied binding must survive")
+        } catch LibraryError.storage {}
+        XCTAssertTrue(try reader.read(b.binding) == secret)
+        XCTAssertThrowsError(try reader.read(a.binding))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: disk.pendingSession.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: disk.file.path))
+    }
+
+    func testRotationOfLegacyAccountCanRetryAfterAnInterruptedWrite() async throws {
+        let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
+        let disk = LibraryStore(directory: directory, account: probe.uuidString)
+        defer {
+            SecItemDelete(disk.keyQuery as CFDictionary)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        var old = try await store.store(secret, for: profile)
+        old.transport = .trojan
+        var snapshot = LibrarySnapshot()
+        snapshot.profiles = [old]
+        try await disk.seedLibrary(String(decoding: JSONEncoder().encode(snapshot), as: UTF8.self))
+        let revision = try await disk.read().1
+        var replacement = linked(old)
+        replacement.revision += 1
+        snapshot.profiles = [replacement]
+        let removal = try store.change(for: old, value: nil)
+        let value = Data(UUID().uuidString.utf8)
+        let insertion = try store.change(for: replacement, value: value)
+        let failing = LibraryStore(directory: directory, account: probe.uuidString) { _, _ in throw LibraryError.storage }
+        do {
+            _ = try await failing.write(snapshot, replacing: revision, sessions: [removal, insertion])
+            XCTFail("A failed rotation must retain the legacy account")
+        } catch LibraryError.storage {}
+        XCTAssertTrue(try reader.read(removal.binding) == secret)
+        // A process exit can leave the new account and the journal in place.
+        try insertion.insert()
+        _ = try await disk.write(snapshot, replacing: revision, sessions: [removal, insertion])
+        XCTAssertTrue(try reader.read(insertion.binding) == value)
+        XCTAssertThrowsError(try reader.read(removal.binding))
+        XCTAssertEqual(SecItemCopyMatching(account(profile) as CFDictionary, nil), errSecItemNotFound)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: disk.pendingSession.path))
+    }
+
+    func testLegacySingleBindingJournalCannotRevokeAReplacement() async throws {
+        let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
+        let disk = LibraryStore(directory: directory, account: probe.uuidString)
+        defer {
+            SecItemDelete(disk.keyQuery as CFDictionary)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let legacy = try await store.store(secret, for: profile)
+        let binding = try store.binding(for: legacy)
+        _ = try await disk.write(LibrarySnapshot(), replacing: nil)
+        let sealed = try AES.GCM.seal(binding.encoded(), using: key(for: disk))
+        let marker = try XCTUnwrap(sealed.combined)
+        try marker.write(to: disk.pendingSession, options: [.atomic, .completeFileProtection])
+        _ = try await disk.read(sessions: reader)
+        XCTAssertThrowsError(try reader.read(binding))
+        let replacement = try await store.store(secret, for: profile)
+        try marker.write(to: disk.pendingSession, options: [.atomic, .completeFileProtection])
+        _ = try await disk.read(sessions: reader)
+        XCTAssertTrue(try reader.read(store.binding(for: replacement)) == secret)
     }
 
     func testSessionResetOnlyClearsTheExactServiceAfterRevisionCheck() async throws {

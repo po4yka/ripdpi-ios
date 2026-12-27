@@ -97,16 +97,36 @@ actor LibraryStore {
         return result
     }
 
-    // A marker contains only an encrypted binding. The committed library decides
-    // whether a credential must survive an interrupted add or deletion.
+    private typealias Binding = ProfileSecretReader.Binding
+
+    private struct SessionJournal: Codable {
+        let service: String
+        let accessGroup: String
+        let bindings: [Binding]
+    }
+
+    // Only bindings enter the encrypted journal. The file on disk determines
+    // which side of an interrupted rotation is still in use.
     private func recoverSession(in state: LibrarySnapshot, sessions: ProfileSecretReader?) throws {
         guard FileManager.default.fileExists(atPath: pendingSession.path) else { return }
         do {
             let sealed = try AES.GCM.SealedBox(combined: Data(contentsOf: pendingSession))
-            let binding = try ProfileSecretReader.Binding.decode(AES.GCM.open(sealed, using: key(create: false)))
-            if !state.profiles.contains(where: { $0.id == binding.profileID && $0.secretReference == binding.reference }) {
+            let data = try AES.GCM.open(sealed, using: key(create: false))
+            let active = Set(state.profiles.compactMap(Binding.init))
+            if let legacy = try? Binding.decode(data) {
+                if !active.contains(legacy) {
+                    let reader = try sessions ?? ProfileSecretReader()
+                    try reader.removeSession(legacy)
+                }
+            } else {
+                let journal = try JSONDecoder().decode(SessionJournal.self, from: data)
                 let reader = try sessions ?? ProfileSecretReader()
-                try reader.removeSession(binding)
+                guard journal.service == reader.service, journal.accessGroup == reader.accessGroup else {
+                    throw LibraryError.storage
+                }
+                for binding in journal.bindings where !active.contains(binding) {
+                    try reader.removeSession(binding)
+                }
             }
             try FileManager.default.removeItem(at: pendingSession)
         } catch {
@@ -114,8 +134,65 @@ actor LibraryStore {
         }
     }
 
+    private func replaceLibrary(_ sealed: Data, key: SymmetricKey, previous: LibrarySnapshot, next: LibrarySnapshot,
+                                changes: [ProfileSecretStore.Change]) throws {
+        let before = Set(previous.profiles.compactMap(Binding.init))
+        let after = Set(next.profiles.compactMap(Binding.init))
+        guard let reader = changes.first?.reader else {
+            guard before == after else { throw LibraryError.changed }
+            return try replace(sealed, file)
+        }
+        var additions = after.subtracting(before)
+        var removals = before.subtracting(after)
+        for change in changes {
+            guard change.reader.service == reader.service, change.reader.accessGroup == reader.accessGroup,
+                  (change.newValue == nil ? removals.remove(change.binding) : additions.remove(change.binding)) != nil
+            else { throw LibraryError.changed }
+            try change.preflight()
+        }
+        guard additions.isEmpty, removals.isEmpty else { throw LibraryError.changed }
+        let journal = SessionJournal(service: reader.service, accessGroup: reader.accessGroup, bindings: changes.map(\.binding))
+        let data = try JSONEncoder().encode(journal)
+        guard let marker = try AES.GCM.seal(data, using: key).combined else { throw LibraryError.storage }
+        try marker.write(to: pendingSession, options: [.atomic, .completeFileProtection])
+        var inserted: [Binding] = []
+        do {
+            for change in changes where change.newValue != nil {
+                try Task.checkCancellation()
+                try change.insert()
+                inserted.append(change.binding)
+            }
+            try Task.checkCancellation()
+        } catch {
+            for binding in inserted { _ = try? reader.removeSession(binding) }
+            throw error
+        }
+        do {
+            try replace(sealed, file)
+        } catch {
+            // A late I/O error can follow the atomic rename. If the file cannot
+            // be read, leave recovery to the journal instead of guessing.
+            if try contents() != sealed {
+                for binding in inserted { _ = try? reader.removeSession(binding) }
+                throw error
+            }
+        }
+        // Never report a failed save after the atomic file replacement. The next
+        // read or write retries any unfinished revocations before removing the journal.
+        do {
+            for change in changes where change.newValue == nil {
+                try reader.removeSession(change.binding)
+            }
+            try FileManager.default.removeItem(at: pendingSession)
+        } catch { return }
+    }
+
     private func snapshot() throws -> (LibrarySnapshot, Revision?) {
-        guard let encrypted = try contents() else { return (LibrarySnapshot(), nil) }
+        try snapshot(from: contents())
+    }
+
+    private func snapshot(from bytes: Data?) throws -> (LibrarySnapshot, Revision?) {
+        guard let encrypted = bytes else { return (LibrarySnapshot(), nil) }
         let revision = SHA256.hash(data: encrypted)
         let data: Data
         do {
@@ -159,13 +236,19 @@ actor LibraryStore {
 
     func write(_ state: LibrarySnapshot, replacing revision: Revision?,
                session: ProfileSecretStore.Change? = nil) throws -> Revision {
+        try write(state, replacing: revision, sessions: session.map { [$0] } ?? [])
+    }
+
+    func write(_ state: LibrarySnapshot, replacing revision: Revision?,
+               sessions: [ProfileSecretStore.Change], recoveryReader: ProfileSecretReader? = nil) throws -> Revision {
         try Task.checkCancellation()
         let data = try JSONEncoder().encode(state)
         guard try LibrarySnapshot.decode(data) == state else { throw LibraryError.incompatible }
         Self.mutations.lock()
         defer { Self.mutations.unlock() }
         try Task.checkCancellation()
-        let current = try contents().map { SHA256.hash(data: $0) }
+        let encrypted = try contents()
+        let current = encrypted.map { SHA256.hash(data: $0) }
         guard current == revision else { throw LibraryError.changed }
         do {
             var folder = directory
@@ -176,23 +259,16 @@ actor LibraryStore {
             let key = try key(create: current == nil)
             guard let sealed = try AES.GCM.seal(data, using: key).combined else { throw LibraryError.storage }
             try Task.checkCancellation()
-            if FileManager.default.fileExists(atPath: pendingSession.path) {
-                try recoverSession(in: snapshot().0, sessions: session?.reader)
-            }
-            if let session {
-                guard let marker = try AES.GCM.seal(session.binding.encoded(), using: key).combined else {
-                    throw LibraryError.storage
-                }
-                try marker.write(to: pendingSession, options: [.atomic, .completeFileProtection])
-                try session.apply { try replace(sealed, file) }
-                // A leftover marker is safe. The next read or write verifies it again.
-                try? FileManager.default.removeItem(at: pendingSession)
-            } else { try replace(sealed, file) }
+            let previous = try snapshot(from: encrypted).0
+            try recoverSession(in: previous, sessions: sessions.first?.reader ?? recoveryReader)
+            try replaceLibrary(sealed, key: key, previous: previous, next: state, changes: sessions)
             return SHA256.hash(data: sealed)
         } catch let error as LibraryError {
             throw error
         } catch is CancellationError {
             throw CancellationError()
+        } catch ProfileSecretReader.Failure.locked {
+            throw LibraryError.locked
         } catch CocoaError.fileWriteNoPermission {
             throw LibraryError.locked
         } catch {

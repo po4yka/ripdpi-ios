@@ -7,7 +7,7 @@ struct ProfileSecretReader: Sendable {
     enum Failure: Error, Equatable { case invalid, accessDenied, occupied, missing, locked, storage }
 
     // A reference is valid only for one exact set of tunnel settings. No credential fields.
-    struct Binding: Codable, Equatable, Sendable {
+    struct Binding: Codable, Hashable, Sendable {
         let reference: UUID
         let profileID: UUID
         let revision: UInt64
@@ -60,7 +60,12 @@ struct ProfileSecretReader: Sendable {
     }
 
     func read(_ binding: Binding) throws -> Data {
-        var request = try query(binding)
+        do { return try read(binding, versioned: true) }
+        catch Failure.missing { return try read(binding, versioned: false) }
+    }
+
+    private func read(_ binding: Binding, versioned: Bool) throws -> Data {
+        var request = try query(binding, versioned: versioned)
         request[kSecReturnData as String] = true
         var result: CFTypeRef?
         try Task.checkCancellation()
@@ -71,15 +76,18 @@ struct ProfileSecretReader: Sendable {
         return secret
     }
 
-    func query(_ binding: Binding) throws -> [String: Any] {
+    func query(_ binding: Binding, versioned: Bool = false) throws -> [String: Any] {
         // Keep both the opaque reference and the server address out of searchable metadata.
-        let digest = SHA256.hash(data: try binding.encoded())
+        let digest = Data(SHA256.hash(data: try binding.encoded()))
+        // The account participates in Keychain uniqueness. Keep both revisions
+        // readable until the encrypted library commits a credential rotation.
+        let account = versioned ? digest.base64EncodedString() : binding.profileID.uuidString
         return [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: binding.profileID.uuidString,
+            kSecAttrAccount as String: account,
             kSecAttrAccessGroup as String: accessGroup,
-            kSecAttrGeneric as String: Data(digest),
+            kSecAttrGeneric as String: digest,
             kSecAttrSynchronizable as String: false,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         ]
@@ -99,7 +107,10 @@ struct ProfileSecretReader: Sendable {
 
 // The TLS identity and password stay together in the session Keychain item.
 // A new identity requires a new reference. The user cannot supply a custom CA.
-struct TrojanSecret: Codable, Equatable {
+struct TrojanSecret: Codable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
+    var description: String { "TrojanSecret(redacted)" }
+    var debugDescription: String { description }
+
     let serverName: String
     let password: String
 

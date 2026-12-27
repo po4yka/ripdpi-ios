@@ -32,26 +32,23 @@ actor ProfileSecretStore {
         let binding: ProfileSecretReader.Binding
         let newValue: Data?
 
-        // Add before the file commit and revoke after it. A crash can leave
-        // an orphan, but it cannot leave a committed profile without its key.
-        func apply(replace: () throws -> Void) throws {
-            let query = try reader.query(binding)
+        func preflight() throws {
             if let newValue {
-                var item = query
-                item[kSecValueData as String] = newValue
-                try reader.check(SecItemAdd(item as CFDictionary, nil))
-                do { try replace() }
-                catch {
-                    try reader.removeSession(binding)
-                    throw error
-                }
-            } else {
-                // Fail before the file commit if the Keychain is locked.
-                do { _ = try reader.read(binding) }
-                catch Failure.missing { return try replace() }
-                try replace()
-                try reader.removeSession(binding)
+                guard !newValue.isEmpty, newValue.count <= ProfileSecretReader.limit else { throw Failure.invalid }
             }
+            do {
+                _ = try reader.read(binding)
+                if newValue != nil { throw Failure.occupied }
+            } catch Failure.missing {
+                // An already revoked item does not block deletion.
+            }
+        }
+
+        func insert() throws {
+            guard let newValue else { throw Failure.invalid }
+            var item = try reader.query(binding, versioned: true)
+            item[kSecValueData as String] = newValue
+            try reader.check(SecItemAdd(item as CFDictionary, nil))
         }
     }
 
@@ -64,26 +61,39 @@ actor ProfileSecretStore {
     }
 
     func revoke(for profile: Profile) throws -> Profile {
-        let request = try reader.query(binding(for: profile))
         try Task.checkCancellation()
-        // Match the binding in the delete itself. A stale caller cannot remove a newer item.
-        try reader.check(SecItemDelete(request as CFDictionary))
+        guard try reader.removeSession(binding(for: profile)) else { throw Failure.missing }
         var unlinked = profile
         unlinked.secretReference = nil
         return unlinked
     }
 
     nonisolated func binding(for profile: Profile) throws -> ProfileSecretReader.Binding {
-        guard let reference = profile.secretReference else { throw Failure.missing }
-        return .init(reference: reference, profileID: profile.id, revision: profile.revision,
-                     server: profile.server, port: profile.port, dns: profile.dns)
+        guard let binding = ProfileSecretReader.Binding(profile) else { throw Failure.missing }
+        return binding
+    }
+}
+
+extension ProfileSecretReader.Binding {
+    init?(_ profile: Profile) {
+        guard let reference = profile.secretReference else { return nil }
+        self.init(reference: reference, profileID: profile.id, revision: profile.revision,
+                  server: profile.server, port: profile.port, dns: profile.dns)
     }
 }
 
 extension ProfileSecretReader {
-    func removeSession(_ binding: Binding) throws {
-        let status = SecItemDelete(try query(binding) as CFDictionary)
-        if status != errSecItemNotFound { try check(status) }
+    @discardableResult
+    func removeSession(_ binding: Binding) throws -> Bool {
+        // Match the full binding on each delete, including legacy accounts.
+        var removed = false
+        for versioned in [true, false] {
+            let status = SecItemDelete(try query(binding, versioned: versioned) as CFDictionary)
+            if status == errSecItemNotFound { continue }
+            try check(status)
+            removed = true
+        }
+        return removed
     }
 
     func removeSessions() throws {
@@ -95,5 +105,11 @@ extension ProfileSecretReader {
         ]
         let status = SecItemDelete(query as CFDictionary)
         if status != errSecItemNotFound { try check(status) }
+    }
+}
+
+extension ProfileSecretReader.Failure: LocalizedError {
+    var errorDescription: String? {
+        self == .locked ? LibraryError.locked.localizedDescription : LibraryError.storage.localizedDescription
     }
 }
