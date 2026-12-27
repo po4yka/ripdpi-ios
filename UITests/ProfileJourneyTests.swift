@@ -53,12 +53,18 @@ final class ProfileJourneyTests: XCTestCase {
         dns.typeText("192.0.2.53")
         app.buttons["saveProfile"].tap()
         XCTAssertTrue(app.buttons["Download"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["example.invalid"].exists)
+        let source = app.descendants(matching: .any)["subscriptionHost"]
+        XCTAssertTrue(source.waitForExistence(timeout: 5))
+        XCTAssertEqual(source.value as? String, "example.invalid")
+        let preview = XCTAttachment(screenshot: app.screenshot())
+        preview.lifetime = .keepAlways
+        add(preview)
         XCTAssertFalse(app.debugDescription.contains("not-for-display"))
         XCTAssertFalse(app.buttons["confirmProfile"].exists)
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(profiles.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["example.invalid"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(source.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No profiles"].waitForExistence(timeout: 5))
     }
 
     @MainActor

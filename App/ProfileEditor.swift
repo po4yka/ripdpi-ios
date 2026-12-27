@@ -83,7 +83,12 @@ struct ProfileEditor: View {
                                 .privacySensitive()
                         } else if let request {
                             Section {
-                                LabeledContent("Source", value: request.host).privacySensitive()
+                                LabeledContent("Source", value: request.host)
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier("subscriptionHost")
+                                    .accessibilityLabel("Source")
+                                    .accessibilityValue(request.host)
+                                    .privacySensitive()
                             } footer: {
                                 Text("The subscription server will receive your IP address and the full URL, including any token. Review the download before saving.")
                             }
