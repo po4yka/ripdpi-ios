@@ -10,6 +10,7 @@
 "Appearance" = "Оформление";
 "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile." = "Для новых профилей и подписок. Если оставить поле пустым, DNS нужно будет указывать для каждого профиля.";
 "Authentication rejected" = "Сервер отклонил авторизацию";
+"Build" = "Сборка";
 "Camera unavailable. Check camera access in Settings, choose a photo or file, or paste a link." = "Камера недоступна. Проверьте доступ в Настройках, выберите фото или файл либо вставьте ссылку.";
 "Cancel" = "Отмена";
 "Cancel check" = "Отменить проверку";
@@ -65,6 +66,7 @@
 "Each count includes all failures of that type since the last tunnel restart. Only the latest reason is shown. A missing DNS reply does not identify the cause." = "Счётчики учитывают все сбои UDP и DNS с последнего перезапуска туннеля. Для каждого показана последняя причина. Отсутствие ответа DNS само по себе не указывает на причину сбоя.";
 "Edit input" = "Изменить данные";
 "Edit profile" = "Изменить профиль";
+"Engine revision" = "Ревизия движка";
 "Engine stop failures" = "Ошибки остановки движка";
 "Enter a name of up to 80 characters." = "Введите название длиной до 80 символов.";
 "Enter a port from 1 to 65535." = "Введите порт от 1 до 65535.";
@@ -79,6 +81,7 @@
 "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh." = "Поддерживаются ссылки SOCKS5, списки Base64 и серверы SOCKS из sing-box. Приложение обращается по ссылке только при импорте и обновлении.";
 "Import profiles" = "Импорт профилей";
 "In use" = "Используется";
+"Installed setting" = "В конфигурации VPN";
 "Invalid VPN configuration" = "Недействительная конфигурация VPN";
 "Invalid reply" = "Некорректный ответ";
 "Last check" = "Последняя проверка";
@@ -101,7 +104,9 @@
 "Not checked" = "Не проверено";
 "Not connected" = "Нет подключения";
 "OK" = "ОК";
+"Off" = "Выкл.";
 "Offline" = "Нет сети";
+"On" = "Вкл.";
 "On import or refresh, the subscription server receives your IP address and the full URL, including any token in the query." = "При импорте и обновлении сервер подписки получает ваш IP-адрес и полный URL, включая токен в параметрах запроса, если он есть.";
 "On this iPhone" = "На этом iPhone";
 "Other" = "Другая";
@@ -111,6 +116,7 @@
 "Paste a SOCKS5 link, a profile list or an HTTPS subscription URL. Files can be TXT, JSON or CONF, up to 512 KiB." = "Вставьте ссылку SOCKS5, список профилей или HTTPS-ссылку на подписку. Подойдут файлы TXT, JSON или CONF до 512 КиБ.";
 "Paste one text item with a link or a list of profiles." = "Вставьте одну ссылку или список профилей в виде текста.";
 "Path reconnects" = "Переподключений при смене сети";
+"Pending until the next connection" = "Вступит в силу при следующем подключении";
 "Port" = "Порт";
 "Previously" = "Было";
 "Privacy policy" = "Политика конфиденциальности";

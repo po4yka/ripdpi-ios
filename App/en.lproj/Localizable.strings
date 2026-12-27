@@ -10,6 +10,7 @@
 "Appearance" = "Appearance";
 "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile." = "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile.";
 "Authentication rejected" = "Authentication rejected";
+"Build" = "Build";
 "Camera unavailable. Check camera access in Settings, choose a photo or file, or paste a link." = "Camera unavailable. Check camera access in Settings, choose a photo or file, or paste a link.";
 "Cancel" = "Cancel";
 "Cancel check" = "Cancel check";
@@ -65,6 +66,7 @@
 "Each count includes all failures of that type since the last tunnel restart. Only the latest reason is shown. A missing DNS reply does not identify the cause." = "Each count includes all failures of that type since the last tunnel restart. Only the latest reason is shown. A missing DNS reply does not identify the cause.";
 "Edit input" = "Edit input";
 "Edit profile" = "Edit profile";
+"Engine revision" = "Engine revision";
 "Engine stop failures" = "Engine stop failures";
 "Enter a name of up to 80 characters." = "Enter a name of up to 80 characters.";
 "Enter a port from 1 to 65535." = "Enter a port from 1 to 65535.";
@@ -79,6 +81,7 @@
 "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh." = "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh.";
 "Import profiles" = "Import profiles";
 "In use" = "In use";
+"Installed setting" = "Installed setting";
 "Invalid VPN configuration" = "Invalid VPN configuration";
 "Invalid reply" = "Invalid reply";
 "Last check" = "Last check";
@@ -101,7 +104,9 @@
 "Not checked" = "Not checked";
 "Not connected" = "Not connected";
 "OK" = "OK";
+"Off" = "Off";
 "Offline" = "Offline";
+"On" = "On";
 "On import or refresh, the subscription server receives your IP address and the full URL, including any token in the query." = "On import or refresh, the subscription server receives your IP address and the full URL, including any token in the query.";
 "On this iPhone" = "On this iPhone";
 "Other" = "Other";
@@ -111,6 +116,7 @@
 "Paste a SOCKS5 link, a profile list or an HTTPS subscription URL. Files can be TXT, JSON or CONF, up to 512 KiB." = "Paste a SOCKS5 link, a profile list or an HTTPS subscription URL. Files can be TXT, JSON or CONF, up to 512 KiB.";
 "Paste one text item with a link or a list of profiles." = "Paste one text item with a link or a list of profiles.";
 "Path reconnects" = "Path reconnects";
+"Pending until the next connection" = "Pending until the next connection";
 "Port" = "Port";
 "Previously" = "Previously";
 "Privacy policy" = "Privacy policy";

@@ -2,6 +2,12 @@ import NetworkExtension
 import SwiftUI
 
 struct SettingsView: View {
+    @Environment(TunnelController.self) private var tunnel
+    private static let engineRevision: String = {
+        guard let url = Bundle.main.url(forResource: "RipdpiKit", withExtension: "revision"),
+              let value = try? String(contentsOf: url, encoding: .utf8) else { return "—" }
+        return String(value.prefix(12))
+    }()
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("defaultDNS") private var defaultDNS = ""
     @AppStorage("disconnectOnSleep") private var disconnectOnSleep = false
@@ -33,6 +39,14 @@ struct SettingsView: View {
             }
             Section {
                 Toggle("Disconnect on sleep", isOn: $disconnectOnSleep)
+                if tunnel.configurationKnown, !tunnel.needsRepair,
+                   let installed = tunnel.configurations.first?.installed,
+                   installed.disconnectOnSleep != disconnectOnSleep {
+                    Label("Pending until the next connection", systemImage: "clock")
+                    LabeledContent("Installed setting") {
+                        Text(installed.disconnectOnSleep ? LocalizedStringKey("On") : "Off")
+                    }
+                }
             } footer: {
                 Text("Sleep settings apply when you connect or reconnect in this app.")
             }
@@ -43,6 +57,9 @@ struct SettingsView: View {
                 NavigationLink("Licenses") { LicenseView() }
                     .accessibilityIdentifier("licenseLink")
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
+                LabeledContent("Build", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")
+                LabeledContent("Engine revision", value: Self.engineRevision)
+                    .monospacedDigit().textSelection(.enabled)
                 Link("Source code", destination: URL(string: "https://github.com/po4yka/ripdpi-ios")!)
             } footer: {
                 Text("Profiles and subscription URLs are encrypted on this device. iOS stores the installed VPN configuration separately.")
