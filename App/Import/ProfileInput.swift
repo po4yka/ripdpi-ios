@@ -1,8 +1,8 @@
+import CoreImage
 import CoreTransferable
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
-import Vision
 
 enum ProfileInput {
     enum Failure: LocalizedError {
@@ -46,11 +46,15 @@ enum ProfileInput {
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             throw Failure.qr
         }
-        let request = VNDetectBarcodesRequest()
-        request.symbologies = [.qr]
-        try VNImageRequestHandler(cgImage: image).perform([request])
-        guard let results = request.results, results.count == 1,
-              let value = results.first?.payloadStringValue else { throw Failure.qr }
+        try Task.checkCancellation()
+        let context = CIContext(options: [.useSoftwareRenderer: true])
+        guard let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: context,
+                                        options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]) else { throw Failure.qr }
+        let results = detector.features(in: CIImage(cgImage: image))
+        guard results.count == 1, let value = (results.first as? CIQRCodeFeature)?.messageString else {
+            throw Failure.qr
+        }
+        try Task.checkCancellation()
         return try text([value])
     }
 

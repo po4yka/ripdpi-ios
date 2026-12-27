@@ -36,6 +36,20 @@ final class ProfileInputTests: XCTestCase {
         XCTAssertEqual(try ProfileInput.qrCode(in: photo), bytes)
     }
 
+    func testDamagedPhotoAndImageWithoutACodeAreRejected() throws {
+        let file = directory.appending(path: "photo.png")
+        try Data([0x89, 0x50, 0x4e, 0x47]).write(to: file)
+        XCTAssertThrowsError(try ProfileInput.qrCode(in: file)) {
+            XCTAssertEqual($0 as? ProfileInput.Failure, .qr)
+        }
+        let blank = CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 256, height: 256))
+        try CIContext().writePNGRepresentation(of: blank, to: file, format: .RGBA8,
+                                               colorSpace: CGColorSpaceCreateDeviceRGB())
+        XCTAssertThrowsError(try ProfileInput.qrCode(in: file)) {
+            XCTAssertEqual($0 as? ProfileInput.Failure, .qr)
+        }
+    }
+
     func testPasteRejectsEmptyOrMultipleItemsAndCountsBytes() throws {
         for values in [[], [""], [link, link]] {
             XCTAssertThrowsError(try ProfileInput.text(values))
