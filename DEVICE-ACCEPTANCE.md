@@ -38,6 +38,35 @@ Use Instruments on the extension to measure idle and peak physical footprint, en
 
 Investigate crashes, sustained resource growth, lost Stop requests and unexpected routing before release. Set resource budgets from device measurements. Simulator process memory and loopback throughput cannot establish device limits. Remove only the test configuration when finished.
 
+## Signed checks for build 8
+
+1. Use controlled SOCKS5 and Debug Trojan servers on IPv4, IPv6 and mixed networks.
+   Test literal addresses and names with A, AAAA and DNS64 answers. Verify TCP,
+   UDP and an IPv4 DNS query through each server.
+2. Make the first answer unreachable. Confirm that TCP checks carry no credentials.
+   Verify that the selected address matches the engine and the only excluded route
+   is its /32 or /128. Repeat with the families reversed and with duplicate answers.
+3. Test Stop during selection, all candidates unavailable, a delayed DNS reply, and
+   a path change after connection. Confirm that a new session makes a fresh choice.
+4. Try a relay on a different IPv6 address, a scoped link-local server, and the
+   configured resolver under the well-known NAT64 prefix. Confirm rejection.
+5. Inspect multiple candidates in Diagnostics. Verify that changing the selection
+   does not change the VPN and that a network change clears the result.
+
+## Local reference for build 8
+
+Xcode 27.3 built the unsigned Release app and both extensions with RIPDPI
+`76ecb08805b3b38119c9c7ce74e57378cc0e7bc9` and ripdpi-network
+`9fcadb002386296f20e780cc79e7daae43a8330c`. On an iPhone 18 Pro simulator
+with iOS 27.3, 150 app tests in affected suites, 7 UI tests and 37 archive
+tests passed. The archive tests used an IPv6 loopback SOCKS5 server for TCP
+and DNS over UDP. They also checked fallback to an IPv6 listener and startup
+with a long IPv6 Trojan address. The Trojan UDP test used an IPv4 server.
+A separate macOS smoke test sent a UDP packet through the Rust C API, an
+IPv6 loopback TCP forwarder and the Trojan TLS server. The reply matched.
+Signed VPN routing, network transitions and IPv6 Trojan traffic on an iPhone
+still need verification.
+
 ## Signed checks for build 7
 
 Use controlled DNS, HTTPS and proxy servers. Keep private links and DNS answers out of reports.

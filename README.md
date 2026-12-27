@@ -1,6 +1,6 @@
 # RIPDPI for iOS
 
-An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/09017e87c688082d8d1f1f9817a517de3c079c9b/apple/RipdpiKit). It requires iOS 17 or later. The app and both extensions use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
+An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/76ecb08805b3b38119c9c7ce74e57378cc0e7bc9/apple/RipdpiKit). It requires iOS 17 or later. The app and both extensions use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
 
 ## Build and test
 
@@ -20,7 +20,7 @@ Open `RIPDPI.xcodeproj`. The checked-in project builds without XcodeGen. To chan
 
 ## Profiles and data
 
-The Release build connects to a SOCKS5 server with a DNS name or a numeric IPv4 address. The server must support UDP without authentication. Set a separate IPv4 DNS resolver. The UDP relay must use the SOCKS5 server address. It can use a different port. SOCKS5 does not encrypt traffic. Use a trusted server and network. The provider requests default IPv4 and IPv6 routes and excludes the proxy address.
+The Release build connects to a SOCKS5 server with a DNS name, an IPv4 address or an IPv6 address. The server must support UDP without authentication. Set a separate IPv4 DNS resolver. The UDP relay must use the SOCKS5 server address. It can use a different port. SOCKS5 does not encrypt traffic. Use a trusted server and network. The provider requests default IPv4 and IPv6 routes and excludes the proxy address.
 
 Add a profile manually or choose **Import profiles**. Enter a link, tap Paste, select a TXT, JSON or CONF file, scan a QR code or select a QR image. You can also share a link, text item or file to RIPDPI. Open the app within five minutes to review it. The share extension stores one pending item in a protected file excluded from backups. The next read consumes the file. The next read or write discards an expired item. The packet tunnel has no access to the import group. If the app stops while reading a shared item, share it again. The app does not replay a claimed item.
 
@@ -43,19 +43,32 @@ retry. You can refresh manually at any time. Turn off **Refresh daily** to stop
 automatic requests for that source. Builds before 7 cannot read a subscription
 with daily refresh enabled.
 
-### Server names
+### Server names and addresses
 
 Use an ASCII DNS name with at least two labels. Use the ASCII (Punycode) form for
 international names. RIPDPI stores the name in lowercase without a final dot.
-At each tunnel start, iOS resolves the name before the VPN routes take effect.
-The system DNS resolver can see this request. The provider selects one IPv4
-address and excludes only that address. It ignores the configured DNS resolver,
-loopback, link-local, multicast, the tunnel subnet and invalid replies. It stops
-startup if it cannot find an eligible address within 12 seconds.
-The packet engine uses the same address until the tunnel stops, even after a
-network change. Restart the tunnel to resolve the name again. An IPv6-only
-server cannot connect. The TLS identity and the Keychain binding remain tied
-to the saved profile when the server address changes.
+Enter IPv6 addresses without brackets in the editor and JSON. Put brackets around
+the address in a link, for example `socks5://[2001:db8::7]:1080`. A Trojan link
+with an IPv6 address also needs a TLS name, for example `?sni=edge.example`.
+Use an IPv4 address for the DNS resolver.
+
+At each tunnel start, iOS resolves the name before it sets the VPN routes.
+The system resolver can see this request. RIPDPI filters duplicate and invalid
+answers, the resolver address, loopback, link-local, multicast and tunnel subnets.
+It checks the embedded IPv4 address under the well-known NAT64 prefix.
+It keeps up to eight IPv4 and IPv6 addresses in system order and puts the first
+address of the other family second.
+
+For multiple candidates, the VPN and server check try TCP connections to the
+configured port at 250 ms intervals. These probes send no password or application
+data. The first ready connection selects the address. A successful TCP connection
+does not prove that the server accepts SOCKS5 or Trojan. The VPN allows four
+seconds for selection within a 12-second limit for lookup and selection.
+
+Only the selected host route (IPv4 /32 or IPv6 /128) leaves the tunnel.
+The engine uses that address until the tunnel stops, even after a network change.
+Restart the tunnel to resolve the name again. The TLS identity and Keychain
+binding stay with the saved profile.
 
 ### Import formats
 
@@ -69,13 +82,13 @@ trojan://test%40value@relay.example:443#Home
 trojan://test%40value@192.0.2.8:443?security=tls&type=tcp&sni=edge.example#Lab
 ```
 
-Use a DNS name or an IPv4 server address, an explicit port and a different IPv4 DNS resolver. Percent-encode reserved characters in the password. The importer decodes the password once. Specify the TLS name with one of `sni`, `serverName` or `peer`. If you omit it, the certificate must match the server name or literal IP address in the link. Keep the link and QR code private. They contain the password even when encoded with Base64.
+Use a DNS name, an IPv4 address or an IPv6 address, an explicit port and a different IPv4 DNS resolver. Percent-encode reserved characters in the password. The importer decodes the password once. Specify the TLS name with one of `sni`, `serverName` or `peer`. For IPv6, this name is mandatory. If you omit it for another server, the certificate must match the DNS name or IPv4 address in the link. Keep the link and QR code private. They contain the password even when encoded with Base64.
 
 Trojan uses TCP with TLS and certificate verification. For compatibility the importer accepts `type=tcp`, `type=original` and `type=none`. It also accepts `security=tls`, `udp=true` or `udp=1`, and `insecure` or `allowInsecure` set to `false` or `0`. An unknown or repeated option, disabled UDP, a request to skip certificate verification or a duplicate endpoint rejects the entire list.
 
 Both builds can import Trojan profiles. Only Debug can start them. The preview shows the transport and endpoint. Saving writes the password and TLS name to the session Keychain. The encrypted library stores only a reference. A subscription refresh can rename a profile without replacing its credentials. A change to the transport, TLS name or password increments the profile revision. Manual refresh shows a preview before saving. A failed download or invalid list preserves the previous profiles. Removing a subscription revokes its credentials.
 
-The app reads version 1 and unversioned libraries into memory. The first confirmed change writes version 2 atomically. The app preserves profile IDs, order, selection and subscription membership. An older app cannot open a version 2 library. Changing the endpoint or DNS also changes the revision. An existing VPN configuration without a revision uses revision 1. Unsupported settings, including IPv6 server addresses and SOCKS5 credentials, block import. See the [compatibility examples](Tests/Fixtures/profile-capabilities.json).
+The app reads version 1 and unversioned libraries into memory. The first confirmed change writes version 2 atomically. The app preserves profile IDs, order, selection and subscription membership. An older app cannot open a version 2 library. Changing the endpoint or DNS also changes the revision. An existing VPN configuration without a revision uses revision 1. Unsupported settings, including SOCKS5 credentials, block import. See the [compatibility examples](Tests/Fixtures/profile-capabilities.json).
 
 The app encrypts profiles and subscription links with a device-only Keychain key. iOS retains the installed VPN configuration separately. Disconnect and remove it in Settings before editing or deleting its profile. A subscription can refresh while its profile is installed if the profile ID, revision, endpoint, DNS and credential reference stay the same. A connection or reconnection from the app applies the current sleep setting.
 
@@ -85,7 +98,7 @@ The library key stays in the private host group. A confirmed reset also removes 
 
 ### Trojan and profile recovery in Debug builds
 
-Use **Profiles → Add profile → Trojan** on a signed test build. Enter a DNS name or an IPv4 server address, a port, a password and a different IPv4 resolver. Supply a TLS name for a numeric server or to override the DNS name. The client uses the bundled Mozilla roots. It does not accept a custom CA from the profile. The library and the VPN configuration contain an opaque reference. The TLS name and password are in a separate Keychain item bound to that reference, the profile ID, revision, server, port and DNS address. Each worker must read the item again. A locked or revoked item stops startup. Delete the profile to revoke its credentials. To change credentials for a local profile, create a new profile.
+Use **Profiles → Add profile → Trojan** on a signed test build. Enter a DNS name, an IPv4 address or an IPv6 address, a port, a password and a different IPv4 resolver. Supply a TLS name for a numeric server or to override the DNS name. The client uses the bundled Mozilla roots. It does not accept a custom CA from the profile. The library and the VPN configuration contain an opaque reference. The TLS name and password are in a separate Keychain item bound to that reference, the profile ID, revision, server, port and DNS address. Each worker must read the item again. A locked or revoked item stops startup. Delete the profile to revoke its credentials. To change credentials for a local profile, create a new profile.
 
 The packet engine sends TCP and UDP, including DNS, over Trojan TLS. It does not start a local listener. Neither engine readiness nor the VPN status confirms authentication. Release builds reject Trojan startup, including requests from iOS Settings.
 
@@ -99,7 +112,7 @@ If iOS cannot read the VPN configuration, reload it in Settings. Remove duplicat
 
 The system VPN status indicates the state of the tunnel. It does not guarantee internet access. **Check server** sends a SOCKS5 greeting. **Check DNS through SOCKS5** also asks the proxy to connect to the configured DNS server on TCP port 53 and sends a root SOA query through its UDP relay. The results apply to that proxy and resolver. These checks do not test the system VPN route. The app discards results when the profile, session or network changes.
 
-**Resolve server address** uses the system resolver after you tap Resolve. It shows a candidate for a single IPv4 or IPv6 host route. The diagnostic does not install a route. The packet engine accepts IPv4 server addresses only.
+**Resolve server address** uses the system resolver after you tap Resolve. Select an address to inspect its host route when the resolver returns multiple candidates. This selection applies only to the diagnostic. It does not install a route or set a VPN preference.
 
 **Check HTTPS response** downloads a user-selected test file only after confirmation. Use an HTTPS URL without credentials, query or fragment and a known UTF-8 response of 1 to 4,096 bytes. The check rejects redirects, partial responses and different content. It compares the body on this iPhone. A match does not identify the interface. The request can use the direct network if the VPN disconnects. The app discards the result when the network or session changes. These inputs and results are excluded from the shared report.
 
@@ -119,4 +132,4 @@ After bootstrap, set `RIPDPI_IOS_SIMULATOR` to the test iPhone simulator UUID an
 
 ## Upstream materials
 
-RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/09017e87c688082d8d1f1f9817a517de3c079c9b/LICENSING.md).
+RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/76ecb08805b3b38119c9c7ce74e57378cc0e7bc9/LICENSING.md).
