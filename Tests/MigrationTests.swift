@@ -52,8 +52,9 @@ final class MigrationTests: XCTestCase {
     override func tearDownWithError() throws {
         let status = SecItemDelete(store.keyQuery as CFDictionary)
         XCTAssertTrue(status == errSecSuccess || status == errSecItemNotFound)
-        if FileManager.default.fileExists(atPath: store.directory.path) {
-            try FileManager.default.removeItem(at: store.directory)
+        let directory = store.file.deletingLastPathComponent()
+        if FileManager.default.fileExists(atPath: directory.path) {
+            try FileManager.default.removeItem(at: directory)
         }
     }
 
@@ -117,7 +118,7 @@ final class MigrationTests: XCTestCase {
         try await store.seedLibrary(legacy)
         let original = try Data(contentsOf: store.file)
         for interrupted in [false, true] {
-            let failing = LibraryStore(directory: store.directory, account: store.account) { data, file in
+            let failing = await LibraryStore(directory: store.directory, account: store.account) { data, file in
                 if interrupted {
                     try data.prefix(16).write(to: file.appendingPathExtension("partial"))
                     throw CancellationError()
