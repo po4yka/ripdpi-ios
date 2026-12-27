@@ -176,7 +176,7 @@ struct DiagnosticsView: View {
             check.finish(result, for: request)
             if let time = check.checkedAt { didCheck(profile, time) }
         }
-        .onChange(of: profile) { check.reset() }
+        .onChange(of: profile) { check.reset(); pathID = UUID() }
         .onChange(of: configurationKnown) { check.reset() }
         .onChange(of: sessionID) { check.reset() }
         .onChange(of: connected) { check.reset() }

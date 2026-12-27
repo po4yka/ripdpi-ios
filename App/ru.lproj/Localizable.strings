@@ -251,6 +251,7 @@
 "Version" = "Версия";
 "Wait for the VPN settings to finish updating." = "Дождитесь завершения обновления настроек VPN.";
 "When you import or refresh a subscription, the provider receives the request, including the URL and your network address. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy." = "При импорте или обновлении подписки провайдер получает запрос со ссылкой и вашим сетевым адресом. Проверка сервера обращается к выбранному прокси. Отдельная проверка DNS также обращается через прокси к указанному DNS-серверу.";
+"When you resolve a server name, iOS may send it to a DNS server. A manual HTTPS check sends the URL and your network address to the test server. The expected text stays on this iPhone." = "При определении адреса сервера iOS может передать его имя DNS-серверу. При ручной проверке HTTPS сервер проверки получает URL и ваш сетевой адрес. Ожидаемый текст остаётся на этом iPhone.";
 "Wi-Fi" = "Wi-Fi";
 "Your saved profiles and subscriptions will remain on this device." = "Сохранённые профили и подписки останутся на устройстве.";
 "iOS has a different version" = "В iOS установлена другая версия";

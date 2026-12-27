@@ -74,13 +74,17 @@ struct NetworkChecksView: View {
             Text("Manual network checks")
         }
         .textInputAutocapitalization(.never).autocorrectionDisabled()
-        .confirmationDialog("Download the test file?", isPresented: $confirming, titleVisibility: .visible) {
+        .alert("Download the test file?", isPresented: $confirming) {
             Button("Download") { download() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(connected
-                 ? LocalizedStringKey("The VPN is connected. The test server receives the URL and your network address. The request may go directly if the connection changes.")
-                 : "The VPN is not connected. The test server receives the URL and your network address.")
+            if let url = try? SubscriptionFeed.address(address) {
+                let host = ProfileImport.displayHost(url)
+                let notice = connected
+                    ? String(localized: "The VPN is connected. The test server receives the URL and your network address. The request may go directly if the connection changes.")
+                    : String(localized: "The VPN is not connected. The test server receives the URL and your network address.")
+                Text(verbatim: host + "\n\n" + notice)
+            }
         }
         .onChange(of: pathID) { reset() }
         .onChange(of: sessionID) { reset() }

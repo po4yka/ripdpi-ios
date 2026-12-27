@@ -29,6 +29,39 @@ final class ProfileJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testHTTPSCheckRequiresConfirmationAndKeepsExpectedTextLocal() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let tab = app.tabBars.buttons["Diagnostics"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 15))
+        tab.tap()
+        app.buttons["Check HTTPS response"].firstMatch.tap()
+        let address = app.textFields["checkURL"]
+        XCTAssertTrue(address.waitForExistence(timeout: 5))
+        address.tap()
+        address.typeText("https://example.invalid/test")
+        let expected = app.descendants(matching: .any)["expectedBody"]
+        expected.tap()
+        expected.typeText("local comparison")
+        app.swipeUp()
+        app.buttons["checkDownload"].tap()
+        let alert = app.alerts.firstMatch
+        let confirm = alert.buttons["Download"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        let notice = alert.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "example.invalid")).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertFalse(notice.label.contains("local comparison"))
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["checkDownload"].isEnabled)
+    }
+
+    @MainActor
     func testRussianPrivacyAndLicenseScreens() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
