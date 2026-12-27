@@ -1,10 +1,10 @@
-# Device acceptance for 0.1.2
+# Device acceptance for 0.2.0
 
 Use a controlled network, a test DNS resolver and an unauthenticated SOCKS5 server that supports UDP. Keep the server private. Do not use production traffic. Test the oldest available supported iPhone and a current model. Include iOS 17 when available.
 
 ## Check the signed build
 
-1. Build Release for the iPhone with a unique base bundle ID and the same signing team for the app and extension. Enable Packet Tunnel for both targets.
+1. Build Release for the iPhone with a unique base bundle ID and the same signing team for all three targets. Enable Packet Tunnel for the host and provider. Enable the imports App Group for the host and share extension only.
 2. Run `python3 scripts/verify-signed.py /path/to/RIPDPI.app` from this checkout. It checks the signatures, signed entitlements, identifiers, target platform, versions and engine revision. A pass does not prove that the device will accept the provisioning profiles.
 3. Install on the device. Record the model, OS build, app version and build number, engine revision and test network type. Omit device IDs, network names, hosts and queries. Mark each result as passed, failed or untested. Record the observed result for each failure.
 
@@ -12,8 +12,12 @@ Use a controlled network, a test DNS resolver and an unauthenticated SOCKS5 serv
 
 | Test | Expected result |
 | --- | --- |
+| Update with a v1 library, view a preview, cancel, then save | Cancel preserves the original file. Saving preserves order, selection and ownership after restart. Confirm that an installed profile still matches. |
+| Scan a QR code, deny camera access, use a photo, paste and open a file | All inputs show the same profile. Denial leaves the other methods available. No request or write occurs before confirmation. |
+| Share a link, a text item and a file, one at a time | Open RIPDPI. Check the preview, cancel and reopen. No item repeats. Check the App Group file protection while locked. A second item cannot overwrite an unexpired item. Expired data is discarded on the next access. |
+| Add and refresh a controlled HTTPS subscription | Confirm with server logs that no request precedes Download. Check host redaction, retry after failure, cancellation, duplicate warnings and removal previews. Save only after review. |
 | Clean install, deny VPN permission, retry and allow | No false connected state. The user can retry. |
-| Update from 0.1.1, reload preferences, handle duplicates | The selected profile survives. Resolve duplicate configurations before connect. |
+| Update from 0.1.2, reload preferences, handle duplicates | The selected profile survives. Resolve duplicate configurations before connect. |
 | Start in Settings, close the host, reopen, lock and unlock | Check both sleep settings. The displayed state agrees with Settings. Traffic follows the active tunnel while the host is closed. |
 | Cancel immediately, stop during setup, reconnect and stop | The tunnel stops. A later start works. An unexpected startup failure retains its reason. |
 | Controlled TCP, UDP, DNS A and AAAA, IPv4 and IPv6, MTU and fragments | Confirm traffic at the proxy and destination. Check the resolver independently. Record IPv6-only and NAT64 results separately because the proxy address is numeric IPv4. |
@@ -29,6 +33,19 @@ Use the same device, route, payload and thermal conditions for comparison. Run 3
 Use Instruments on the extension to measure idle and peak physical footprint, energy and open descriptors. Compare idle values before and after the run. Record queue drops per worker, discarded packets, failed stops and unexpected terminations. Measure throughput with a file of known size on a controlled HTTPS endpoint without redirects or compression. Divide payload bytes by elapsed seconds. Compare with the direct test on the same network.
 
 Investigate crashes, sustained resource growth, lost Stop requests and unexpected routing before release. Set resource budgets from device measurements. Simulator process memory and loopback throughput cannot establish device limits. Remove only the test configuration when finished.
+
+## Local reference for build 4
+
+The unsigned 0.2.0 build uses RIPDPI `342630a9039b0230573b1b41670d16b424905bdb`
+and network `ce31cc6a34e01c169b095423343cc3b57df896f8`. The Android library pin
+remains `1c77f806d0bd72fc8356c093e90cdcff0191b402`. It is outside the Apple build.
+
+All 22 archive tests passed on Xcode 27.3 with an iPhone 18 Pro simulator
+(iOS 27.3). One UDP loopback sample took 0.57636 seconds for 1,024 packets
+of 1,200 bytes. The test process reported a footprint of 26,642,640 bytes.
+The Mac ran other builds during verification. These samples cannot establish
+a performance trend. Signed App Group access, camera input, VPN routing and
+device performance still require the tests above.
 
 ## Local reference for build 3
 

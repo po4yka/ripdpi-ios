@@ -1,6 +1,6 @@
 # RIPDPI for iOS
 
-An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/342630a9039b0230573b1b41670d16b424905bdb/apple/RipdpiKit). It requires iOS 17 or later. The app and packet tunnel extension use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
+An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/342630a9039b0230573b1b41670d16b424905bdb/apple/RipdpiKit). It requires iOS 17 or later. The app and both extensions use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
 
 ## Build and test
 
@@ -16,13 +16,19 @@ On a machine with a shared build gate, prefix each script with `build-gate --`. 
 
 The host uses `RipdpiConfiguration` to validate profiles. Only the packet tunnel extension links the Rust engine. CI checks the Apple dependency graph for security advisories and tests the release archive with a local SOCKS5 server. To run the archive tests after bootstrap, use `bash .build/RIPDPI/scripts/native/ios-test.sh`.
 
-Open `RIPDPI.xcodeproj`. The checked-in project builds without XcodeGen. To change targets or source membership, edit `project.yml` and regenerate with XcodeGen 2.49.1. For device builds set a unique `RIPDPI_BUNDLE_ID` and a signing team for both targets. Both provisioning profiles need the packet tunnel capability. The simulator supports the profile library, settings and diagnostics. It cannot verify a system VPN connection. For the device procedure, see [Device acceptance](DEVICE-ACCEPTANCE.md).
+Open `RIPDPI.xcodeproj`. The checked-in project builds without XcodeGen. To change targets or source membership, edit `project.yml` and regenerate with XcodeGen 2.49.1. For device builds set a unique `RIPDPI_BUNDLE_ID` and the same signing team for all three targets. Enable Packet Tunnel for the host and PacketTunnel. Register `group.<RIPDPI_BUNDLE_ID>.imports` for the host and ShareExtension only. Use the expanded base bundle ID in the group name. Update the three provisioning profiles before installation. The simulator supports the profile library, settings and diagnostics. It cannot verify a system VPN connection. For the device procedure, see [Device acceptance](DEVICE-ACCEPTANCE.md).
 
 ## Profiles and data
 
 The current engine accepts a numeric IPv4 SOCKS5 server with UDP support, no authentication and a separate IPv4 DNS resolver. The UDP relay must use the SOCKS5 server address. It can use a different port. SOCKS5 does not encrypt traffic. Use a trusted server and network. The provider requests default IPv4 and IPv6 routes and excludes the proxy address.
 
-Add a profile manually or import an HTTPS subscription. The app fetches it on import and manual refresh. It accepts one `socks5://IPv4:port#Name` link per line, a Base64 encoding of such a list, or a JSON object with only an `outbounds` array of sing-box SOCKS5 entries. A failed refresh preserves the previous profiles. The maximum response is 512 KiB and the library holds up to 1,000 profiles.
+Add a profile manually or choose **Import profiles**. Enter a link, tap Paste, select a TXT, JSON or CONF file, scan a QR code or select a QR image. You can also share a link, text item or file to RIPDPI. Open the app within five minutes to review it. The share extension stores one pending item in a protected file excluded from backups. The next read consumes the file. The next read or write discards an expired item. The packet tunnel has no access to the import group.
+
+For an HTTPS subscription, check the host before you tap **Download**. The server receives your network address and the full URL, including any token. The preview omits the path and query. Review changes before you tap **Save**. Cancel leaves the library unchanged. Neither action starts the VPN. Refresh is manual.
+
+The importer accepts one `socks5://IPv4:port#Name` link per line, a Base64 encoding of such a list, or a JSON object with only an `outbounds` array of sing-box SOCKS5 entries. A failed refresh preserves the previous profiles. The maximum input is 512 KiB and the library holds up to 1,000 profiles.
+
+The app reads version 1 and unversioned libraries into memory. The first confirmed change writes version 2 atomically. The app preserves profile IDs, order, selection and subscription membership. An older app cannot open a version 2 library. A profile revision changes when the endpoint or DNS changes. An existing VPN configuration without a revision uses revision 1. Unsupported settings, including server names, IPv6 server addresses and proxy credentials, block import. See the [compatibility examples](Tests/Fixtures/profile-capabilities.json).
 
 The app encrypts profiles and subscription links with a device-only Keychain key. iOS retains the installed VPN configuration separately. Disconnect and remove it in Settings before editing or deleting its profile. A subscription can refresh while its profile is installed if the profile ID, server, port and DNS stay the same. A connection or reconnection from the app applies the current sleep setting.
 
