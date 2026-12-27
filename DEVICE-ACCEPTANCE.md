@@ -50,9 +50,11 @@ Use a private test account. Do not attach links, QR images, tokens or passwords 
 
 ## Local reference for build 6
 
+This build uses RIPDPI `39fc3441709ead6436aad6c02db85dcfe94c2963`
+and network v0.5.12 (`73d61855a7ad1b1057ced150cdff010341d833f4`).
 Xcode 27.3 built the unsigned Release app and both extensions for iPhone.
-On the iPhone 18 Pro simulator with iOS 27.3, 117 app tests and 7 UI tests
-passed in the affected suites. The tests covered QR image decoding, mixed
+On the iPhone 18 Pro simulator with iOS 27.3, 142 app tests, 7 UI tests
+and 25 archive tests passed. The tests covered QR image decoding, mixed
 subscriptions, interrupted credential changes, preview cancellation and
 profile recovery. The signed import checks above are pending.
 
