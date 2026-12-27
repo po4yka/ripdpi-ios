@@ -49,6 +49,8 @@ private struct RootView: View {
     @State private var loadError: String?
     @State private var confirmReset = false
     @State private var editor: Editor?
+    @State private var fileError: String?
+    @State private var inboxBusy = false
     @State private var lastCheck: Date?
 
     private var currentProfile: Profile? {
@@ -94,12 +96,15 @@ private struct RootView: View {
                     }
                 }
             } else if loaded {
-                tabs
+                tabs.disabled(inboxBusy)
             } else {
                 ProgressView()
             }
         }
-        .sheet(item: $editor) { ProfileEditor(editor: $0) }
+        .sheet(item: $editor, onDismiss: { Task { await checkInbox() } }) { ProfileEditor(editor: $0) }
+        .alert("Cannot update profiles", isPresented: Binding(
+            get: { fileError != nil }, set: { if !$0 { fileError = nil } }
+        )) { Button("OK", role: .cancel) {} } message: { Text(fileError ?? "") }
         .onChange(of: currentProfile) { lastCheck = nil }
         .onChange(of: tunnel.sessionID) { lastCheck = nil }
         .task(id: phase) {
@@ -116,6 +121,7 @@ private struct RootView: View {
             guard phase == .active else { return }
             if (!loaded || library.recoveryReason != nil) && !library.busy { await load() }
             await tunnel.load()
+            await checkInbox()
         }
         .task(id: phase == .active ? tunnel.samplingSession : nil) {
             guard let session = tunnel.samplingSession else { return }
@@ -150,6 +156,19 @@ private struct RootView: View {
             .tabItem { Label("Diagnostics", systemImage: "waveform.path.ecg") }.tag(Page.diagnostics)
             NavigationStack { SettingsView() }
                 .tabItem { Label("Settings", systemImage: "gearshape") }.tag(Page.settings)
+        }
+    }
+
+    private func checkInbox() async {
+        guard phase == .active, loaded, editor == nil, !inboxBusy else { return }
+        inboxBusy = true
+        defer { inboxBusy = false }
+        do {
+            if let data = try await Task.detached(priority: .userInitiated, operation: { try ImportInbox.take() }).value {
+                editor = .intake(data)
+            }
+        } catch {
+            fileError = String(localized: "Cannot read the shared item. Share it again or choose a file.")
         }
     }
 

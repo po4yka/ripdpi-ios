@@ -13,6 +13,7 @@
 "Camera unavailable. Check camera access in Settings, choose a photo or file, or paste a link." = "Камера недоступна. Проверьте доступ в Настройках, выберите фото или файл либо вставьте ссылку.";
 "Cancel" = "Отмена";
 "Cancel check" = "Отменить проверку";
+"Cannot read the shared item. Share it again or choose a file." = "Не удалось прочитать данные. Отправьте их ещё раз или выберите файл.";
 "Cannot update profiles" = "Не удалось обновить профили";
 "Cellular" = "Сотовая сеть";
 "Check DNS through SOCKS5" = "Проверить DNS через SOCKS5";
@@ -118,6 +119,7 @@
 "Profiles" = "Профили";
 "Profiles and subscription URLs are encrypted on this device. iOS stores the installed VPN configuration separately." = "Профили и ссылки подписок хранятся на устройстве в зашифрованном виде. Установленную конфигурацию VPN система iOS хранит отдельно.";
 "Profiles stay on this iPhone. The proxy sees traffic destinations. The DNS server sees domain names. Subscriptions are downloaded only after confirmation." = "Профили хранятся на этом iPhone. Прокси видит адреса назначения, а DNS-сервер — доменные имена. Подписки загружаются только после подтверждения.";
+"QR codes are read on this iPhone. Shared items wait in a protected file for up to five minutes. RIPDPI removes the file when it reads the item or finds that it has expired. The VPN extension cannot read it." = "Распознавание QR-кодов происходит на этом iPhone. Данные из меню «Поделиться» доступны для импорта пять минут. RIPDPI удаляет защищённый файл при чтении или обнаружении просроченных данных. Расширение VPN не имеет доступа к файлу.";
 "Queue drops since restart" = "Потери в очереди с момента запуска";
 "RIPDPI" = "RIPDPI";
 "RIPDPI does not track you or send analytics to the developer. A report leaves the app only when you share it. It excludes addresses, profile names and subscription links." = "RIPDPI не отслеживает ваши действия и не отправляет аналитику разработчику. Только вы решаете, с кем поделиться отчётом. В нём нет адресов, имён профилей и ссылок подписок.";

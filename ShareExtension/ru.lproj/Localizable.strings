@@ -1,0 +1,8 @@
+"Cancel" = "Отмена";
+"Could not save the item. Try again later." = "Не удалось сохранить данные. Повторите попытку позже.";
+"Done" = "Готово";
+"Open RIPDPI to review the previous import before sending another item." = "Откройте RIPDPI и проверьте предыдущий импорт, прежде чем отправлять новые данные.";
+"Send this item for review. RIPDPI will ask before downloading a subscription or saving profiles." = "Отправьте данные на проверку. Перед загрузкой подписки или сохранением профилей RIPDPI запросит подтверждение.";
+"Send to RIPDPI" = "Отправить в RIPDPI";
+"Sent. Open RIPDPI within %lld minutes to review the import." = "Данные отправлены. Откройте RIPDPI в течение %lld минут, чтобы проверить импорт.";
+"Share one link, text item or TXT, JSON or CONF file up to 512 KiB." = "Отправьте одну ссылку, текст или один файл TXT, JSON или CONF размером до 512 КиБ.";

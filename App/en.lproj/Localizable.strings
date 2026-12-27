@@ -13,6 +13,7 @@
 "Camera unavailable. Check camera access in Settings, choose a photo or file, or paste a link." = "Camera unavailable. Check camera access in Settings, choose a photo or file, or paste a link.";
 "Cancel" = "Cancel";
 "Cancel check" = "Cancel check";
+"Cannot read the shared item. Share it again or choose a file." = "Cannot read the shared item. Share it again or choose a file.";
 "Cannot update profiles" = "Cannot update profiles";
 "Cellular" = "Cellular";
 "Check DNS through SOCKS5" = "Check DNS through SOCKS5";
@@ -118,6 +119,7 @@
 "Profiles" = "Profiles";
 "Profiles and subscription URLs are encrypted on this device. iOS stores the installed VPN configuration separately." = "Profiles and subscription URLs are encrypted on this device. iOS stores the installed VPN configuration separately.";
 "Profiles stay on this iPhone. The proxy sees traffic destinations. The DNS server sees domain names. Subscriptions are downloaded only after confirmation." = "Profiles stay on this iPhone. The proxy sees traffic destinations. The DNS server sees domain names. Subscriptions are downloaded only after confirmation.";
+"QR codes are read on this iPhone. Shared items wait in a protected file for up to five minutes. RIPDPI removes the file when it reads the item or finds that it has expired. The VPN extension cannot read it." = "QR codes are read on this iPhone. Shared items wait in a protected file for up to five minutes. RIPDPI removes the file when it reads the item or finds that it has expired. The VPN extension cannot read it.";
 "Queue drops since restart" = "Queue drops since restart";
 "RIPDPI" = "RIPDPI";
 "RIPDPI does not track you or send analytics to the developer. A report leaves the app only when you share it. It excludes addresses, profile names and subscription links." = "RIPDPI does not track you or send analytics to the developer. A report leaves the app only when you share it. It excludes addresses, profile names and subscription links.";

@@ -30,19 +30,28 @@ targets:
     templates: [Product]
     type: application
     sources: [App, Shared, Licenses]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ImportGroupIdentifier: group.$(RIPDPI_BUNDLE_ID).imports
+        NSCameraUsageDescription: Scan a QR code to import profiles or a subscription.
+
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(RIPDPI_BUNDLE_ID)
+        CODE_SIGN_ENTITLEMENTS: App/Host.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Connect to your SOCKS5 server and check its availability.
-        INFOPLIST_KEY_NSCameraUsageDescription: Scan a QR code to import profiles or a subscription.
         INFOPLIST_KEY_CFBundleDisplayName: RIPDPI
     dependencies:
       - target: PacketTunnel
+      - target: ShareExtension
       - package: RipdpiKit
         product: RipdpiConfiguration
   PacketTunnel:
@@ -64,6 +73,30 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
+  ShareExtension:
+    templates: [Product]
+    type: app-extension
+    sources: [ShareExtension, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(RIPDPI_BUNDLE_ID).ShareExtension
+        CODE_SIGN_ENTITLEMENTS: ShareExtension/Share.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: RIPDPI
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ImportGroupIdentifier: group.$(RIPDPI_BUNDLE_ID).imports
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsFileWithMaxCount: 1
   RIPDPITests:
     platform: iOS
     type: bundle.unit-test
