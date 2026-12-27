@@ -76,7 +76,7 @@ final class ProfileImportTests: XCTestCase {
         let outbound = #"{"outbounds":[{"type":"socks","server":"192.0.2.10","server_port":1080,"tag":"Paris & Rome"}]}"#
         var manual = Profile(name: " Paris & Rome ", server: "192.0.2.10", port: 1080, dns: dns)
         manual = try ProfileImport.validate(manual)
-        let remote = try await SubscriptionFeed().parse(Data(text.utf8), source: source, dns: dns)
+        let remote = try await SubscriptionFeed().parse(Data(text.utf8), source: source, dns: dns).profiles
         for item in [plain, try XCTUnwrap(parse(encoded).first), try XCTUnwrap(parse(outbound).first),
                      try XCTUnwrap(remote.first)] {
             XCTAssertEqual(item.endpoint, endpoint)
@@ -95,7 +95,8 @@ final class ProfileImportTests: XCTestCase {
             (link + "\nvless://private@relay.example:443?type=xhttp", .xhttp),
             ("socks5://name:private@" + endpoint, .credentials),
             (link + "?private=value", .unsupportedField),
-            (link + "?udp=false", .udpDisabled), ("trojan://private@example.org", .unsupportedProtocol)
+            (link + "?udp=false", .udpDisabled), ("trojan://private@example.org", .invalidPort),
+            ("unsupported://private@example.org", .unsupportedProtocol)
         ] {
             XCTAssertThrowsError(try parse(input, resolver: "")) { error in
                 XCTAssertEqual(error as? ProfileImportError, reason)
@@ -126,8 +127,8 @@ final class ProfileImportTests: XCTestCase {
     func testBoundedImportAndNoRecursiveSubscription() async throws {
         var data = Data(link.utf8)
         data.append(Data(repeating: 32, count: SubscriptionFeed.byteLimit - data.count))
-        guard case .profiles(let profiles) = try ProfileImport.parse(data, dns: dns) else { return XCTFail() }
-        XCTAssertEqual(profiles.count, 1)
+        guard case .profiles(let batch) = try ProfileImport.parse(data, dns: dns) else { return XCTFail() }
+        XCTAssertEqual(batch.profiles.count, 1)
         data.append(32)
         XCTAssertThrowsError(try ProfileImport.parse(data, dns: dns)) {
             XCTAssertEqual($0 as? LibraryError, .capacity)
@@ -140,10 +141,139 @@ final class ProfileImportTests: XCTestCase {
         }
     }
 
+    func testTrojanLinksSeparateCredentialsFromTheImportedProfile() throws {
+        let address = "192.0.2.8:443"
+        let raw = "TrOjAn://pass+%40%2F%3A%23%252F%20%C3%A9@\(address)?sni=edge%2Eexample&type=tcp&security=tls#Lab%20One"
+        let batch = try ProfileImport.batch(Data(raw.utf8), dns: dns)
+        let profile = try XCTUnwrap(batch.profiles.first)
+        XCTAssertEqual(profile.endpoint, address)
+        XCTAssertEqual(profile.origin, .imported)
+        XCTAssertEqual(profile.transport, .trojan)
+        XCTAssertEqual(profile.name, "Lab One")
+        XCTAssertNotNil(profile.secretReference)
+        XCTAssertNil(profile.subscriptionID)
+        let expected = TrojanSecret(serverName: "edge.example", password: "pass+@/:#%2F é")
+        XCTAssertTrue(batch.secrets[profile.id] == expected)
+        XCTAssertNoThrow(try ProfileImport.validate(profile))
+        #if DEBUG
+        XCTAssertNil(profile.capabilities.reason)
+        #else
+        XCTAssertEqual(profile.capabilities.reason, .unsupportedProtocol)
+        #endif
+        let encoded = try JSONEncoder().encode(profile)
+        for value in [expected.serverName, "pass+", "trojan://"] {
+            XCTAssertNil(encoded.range(of: Data(value.utf8)))
+            XCTAssertFalse(String(reflecting: batch).contains(value))
+        }
+        guard case .profiles(let parsed) = try ProfileImport.parse(Data(raw.utf8), dns: dns) else {
+            return XCTFail("The link must not start a download")
+        }
+        XCTAssertEqual(parsed.profiles.first?.transport, .trojan)
+        XCTAssertEqual(parsed.secrets.values.first, expected)
+    }
+
+    func testTrojanTLSDefaultsAliasesAndPrivateLabels() throws {
+        let base = "trojan://fixture-pw@192.0.2.8:443"
+        let plain = try ProfileImport.batch(Data(base.utf8), dns: dns)
+        XCTAssertEqual(plain.secrets.values.first?.serverName, "192.0.2.8")
+        for option in ["sni", "peer", "serverName"] {
+            let value = base + "?\(option)=edge.example&type=original&allowInsecure=0&udp=true#Tokyo"
+            let result = try ProfileImport.batch(Data(value.utf8), dns: dns)
+            XCTAssertEqual(result.secrets.values.first?.serverName, "edge.example")
+            XCTAssertEqual(result.profiles.first?.name, "Tokyo")
+        }
+        for label in ["", "#", "#fixture-pw", "#edge.example", "#trojan%3A%2F%2Ffixture-pw%40192.0.2.8%3A443"] {
+            let data = Data((base + "?sni=edge.example" + label).utf8)
+            XCTAssertEqual(try ProfileImport.batch(data, dns: dns).profiles.first?.name, "192.0.2.8:443")
+        }
+    }
+
+    func testNamesNeverEchoShareURLsOrEncodedCredentials() throws {
+        let hidden = "trojan%3A%2F%2FPrivate42%40192.0.2.8%3A443"
+        let list = link + "#" + hidden + "\ntrojan://a%40b@192.0.2.8:443#a%2540b"
+        let batch = try ProfileImport.batch(Data(list.utf8), dns: dns, source: UUID())
+        XCTAssertEqual(batch.profiles.map(\.name), [endpoint, "192.0.2.8:443"])
+        XCTAssertTrue(batch.secrets.values.first?.password == "a@b")
+        let outbound = #"{"outbounds":[{"type":"socks","server":"192.0.2.10","server_port":1080,"tag":"\#(hidden)"}]}"#
+        XCTAssertEqual(try parse(outbound).first?.name, endpoint)
+        XCTAssertEqual(try parse(link + "#https://feed.example/private").first?.name, endpoint)
+        XCTAssertEqual(try parse(link + "#North%20%26%20South%20100%25").first?.name, "North & South 100%")
+        let embedded = "trojan://a%40b@192.0.2.8:443#%25%20a%2540b"
+        XCTAssertEqual(try ProfileImport.batch(Data(embedded.utf8), dns: dns).profiles.first?.name, "192.0.2.8:443")
+    }
+
+    func testTrojanEscapedDelimitersRemainPasswordBytesAndNeverSetOptions() throws {
+        let raw = "trojan://x%3Fsni%3Dbad%26security%3Dnone%23y@192.0.2.8:443?sni=edge.example"
+        let batch = try ProfileImport.batch(Data(raw.utf8), dns: dns)
+        XCTAssertTrue(batch.secrets.values.first == TrojanSecret(serverName: "edge.example", password: "x?sni=bad&security=none#y"))
+    }
+
+    func testMixedSubscriptionKeepsIdentityAndNeverDropsCredentials() throws {
+        let trojan = "trojan://fixture-pw@192.0.2.8:443?sni=edge.example#East"
+        let list = Data((link + "\r\n" + trojan + "\n").utf8)
+        let encoded = list.base64EncodedString().replacingOccurrences(of: "=", with: "")
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+        let source = UUID()
+        let first = try ProfileImport.batch(list, dns: dns, source: source)
+        XCTAssertEqual(first.profiles.map(\.transport), [.socks5, .trojan])
+        XCTAssertTrue(first.profiles.allSatisfy { $0.origin == .subscription && $0.subscriptionID == source })
+        let relay = try XCTUnwrap(first.profiles.last)
+        XCTAssertEqual(Set(first.secrets.keys), [relay.id])
+        XCTAssertNil(first.profiles.first?.secretReference)
+        let second = try ProfileImport.batch(Data(encoded.utf8), dns: dns, source: source, previous: first.profiles)
+        XCTAssertEqual(second.profiles.map(\.id), first.profiles.map(\.id))
+        XCTAssertEqual(second.profiles.map(\.revision), first.profiles.map(\.revision))
+        XCTAssertTrue(second.secrets == first.secrets)
+        XCTAssertNotEqual(second.profiles.last?.secretReference, relay.secretReference)
+        let changed = try ProfileImport.batch(list, dns: "192.0.2.54", source: source, previous: first.profiles)
+        XCTAssertEqual(changed.profiles.last?.revision, relay.revision + 1)
+        let different = try ProfileImport.batch(list, dns: dns, source: UUID(), previous: first.profiles)
+        XCTAssertNotEqual(different.profiles.last?.id, relay.id)
+        for extra in ["socks5://192.0.2.8:443", "https://example.org/feed", trojan + "#Again",
+                      "trojan://pw@192.0.2.9:443?insecure=1"] {
+            XCTAssertThrowsError(try ProfileImport.batch(list + Data(extra.utf8), dns: dns, source: source))
+        }
+    }
+
+    func testTrojanRejectsInsecureAmbiguousAndUnsupportedOptionsBeforeDNS() throws {
+        let base = "trojan://fixture-pw@192.0.2.8:443?"
+        for query in ["type=ws", "type=grpc", "security=none", "security=reality", "allowInsecure=1",
+                      "insecure=true", "insecure=maybe", "udp=0", "sni=a.test&peer=b.test", "sni=a.test&%73ni=b.test",
+                      "sni=", "sni", "sni=a..test", "sni=%FF", "sni=%00.test", "type=tcp&type=tcp",
+                      "sni=a.test&", "insecure=0&allowInsecure=0", "host=other", "fp=chrome", "password=secret", "path=/",
+                      "sni=edge.example%26insecure%3D1", "security=tls%26allowInsecure%3D1", "%69nsecure=true"] {
+            let data = Data((link + "\n" + base + query).utf8)
+            XCTAssertThrowsError(try ProfileImport.batch(data, dns: "")) { error in
+                XCTAssertEqual(error as? ProfileImportError, query == "udp=0" ? .udpDisabled : .unsupportedField)
+                XCTAssertFalse(error.localizedDescription.contains("fixture-pw"))
+                XCTAssertFalse(error.localizedDescription.contains(query))
+            }
+        }
+    }
+
+    func testTrojanRejectsMalformedAuthoritiesCredentialsAndResolvers() throws {
+        let oversized = String(repeating: "a", count: ProfileSecretReader.limit)
+        for value in ["@192.0.2.8:443", "192.0.2.8:443", "a@b@192.0.2.8:443", "a%ZZ@192.0.2.8:443",
+                      "user:pass@192.0.2.8:443", "a?insecure=true@192.0.2.8:443", "a#tag@192.0.2.8:443",
+                      "a%FF@192.0.2.8:443", "%20@192.0.2.8:443", "a%00@192.0.2.8:443",
+                      "a%0A@192.0.2.8:443", "a/b@192.0.2.8:443", "a@192.0.2.8:443/path",
+                      "a@relay.example:443", "a@[2001:db8::1]:443", "a@%3192.0.2.8:443",
+                      "a@127.1:443", "a@192.0.2.8:0443", "a@192.0.2.8:65536", "a@192.0.2.8:0",
+                      "a@192.0.2.8", "a@192.0.2.8:443#bad%FF", "\(oversized)@192.0.2.8:443"] {
+            XCTAssertThrowsError(try ProfileImport.batch(Data(("trojan://" + value).utf8), dns: dns))
+        }
+        for value in ["", "192.0.2.8", "127.0.0.1"] {
+            let data = Data("trojan://fixture-pw@192.0.2.8:443".utf8)
+            XCTAssertThrowsError(try ProfileImport.batch(data, dns: value)) {
+                XCTAssertEqual($0 as? ProfileImportError, .invalidDNS)
+            }
+        }
+    }
+
     private func parse(_ input: String, resolver: String? = nil) throws -> [Profile] {
-        guard case .profiles(let profiles) = try ProfileImport.parse(Data(input.utf8), dns: resolver ?? dns) else {
+        guard case .profiles(let batch) = try ProfileImport.parse(Data(input.utf8), dns: resolver ?? dns) else {
             throw LibraryError.format
         }
-        return profiles
+        return batch.profiles
     }
 }

@@ -13,12 +13,12 @@ enum LibraryError: LocalizedError, Equatable {
         switch self {
         case .blocked(let reason): reason
         case .name: String(localized: "Enter a name of up to 80 characters.")
-        case .profile: String(localized: "Check the SOCKS5 address, port and DNS address.")
+        case .profile: String(localized: "Check the profile address, port and DNS server.")
         case .url: String(localized: "Enter an HTTPS URL without credentials or a fragment.")
         case .duplicate: String(localized: "This subscription already exists.")
         case .duplicateProfile: String(localized: "The library already contains this server and port.")
         case .download: String(localized: "Could not download the subscription.")
-        case .format: String(localized: "The subscription must contain only compatible SOCKS5 profiles.")
+        case .format: String(localized: "Use a valid list of supported SOCKS5 or Trojan profiles.")
         case .capacity: String(localized: "The subscription or library is too large.")
         case .storage: String(localized: "Could not access the library. Try again.")
         case .keyMissing: String(localized: "The library key is missing. Your saved profiles cannot be decrypted.")
@@ -86,7 +86,7 @@ struct Profile: Identifiable, Codable, Equatable {
         case .socks5:
             guard secretReference == nil else { throw LibraryError.profile }
         case .trojan:
-            guard let secretReference, origin == .manual else { throw LibraryError.profile }
+            guard let secretReference else { throw LibraryError.profile }
             config.providerConfiguration?["transport"] = transport.rawValue
             config.providerConfiguration?["profileID"] = id.uuidString
             config.providerConfiguration?["profileRevision"] = String(revision)
@@ -106,7 +106,9 @@ struct Subscription: Identifiable, Codable, Equatable {
     var host: String { ProfileImport.displayHost(url) }
 }
 
-struct SubscriptionPreview: Identifiable {
+struct SubscriptionPreview: Identifiable, CustomStringConvertible {
+    var description: String { "SubscriptionPreview(\(profiles.count) profiles)" }
+    fileprivate let changes: [ProfileSecretStore.Change]
     let id = UUID()
     let adding: Bool
     let previous: [Profile]
@@ -188,6 +190,7 @@ struct LibrarySnapshot: Codable, Equatable {
 final class Library {
     private let store: LibraryStore
     private let parser = SubscriptionFeed()
+    private let sessions: ProfileSecretReader?
     private var revision: LibraryStore.Revision?
     private var recovery: LibraryStore.Recovery?
     private(set) var busy = false
@@ -204,8 +207,10 @@ final class Library {
     var selectedID: UUID? { state.selectedID }
     var selected: Profile? { profiles.first { $0.id == selectedID } }
 
-    init(store: LibraryStore = LibraryStore(), fetch: @escaping (URL) async throws -> Data = SubscriptionFeed.fetch) {
+    init(store: LibraryStore = LibraryStore(), sessions: ProfileSecretReader? = nil,
+         fetch: @escaping (URL) async throws -> Data = SubscriptionFeed.fetch) {
         self.store = store
+        self.sessions = sessions
         self.fetch = fetch
     }
 
@@ -216,7 +221,7 @@ final class Library {
         loaded = false
         recovery = nil
         do {
-            (state, revision) = try await store.read()
+            (state, revision) = try await store.read(sessions: sessions)
             loaded = true
         } catch let failure as LibraryStore.Recovery {
             recovery = failure
@@ -228,7 +233,7 @@ final class Library {
         guard !busy, !loaded, updating.isEmpty, let recovery else { throw LibraryError.changed }
         busy = true
         defer { busy = false }
-        try await store.reset(recovery, sessions: sessions)
+        try await store.reset(recovery, sessions: sessions ?? self.sessions)
         self.recovery = nil
         state = LibrarySnapshot()
         revision = nil
@@ -251,7 +256,7 @@ final class Library {
     #if DEBUG
     func saveTrojan(_ profile: Profile, serverName: String, password: String) async throws {
         try await saveTrojan(profile, secret: .init(serverName: serverName, password: password),
-                             credentials: ProfileSecretStore())
+                             credentials: sessionStore())
     }
 
     func saveTrojan(_ profile: Profile, secret: TrojanSecret, credentials: ProfileSecretStore) async throws {
@@ -264,7 +269,7 @@ final class Library {
         linked.secretReference = UUID()
         var next = state
         next.profiles.append(linked)
-        try await commit(next, session: credentials.change(for: linked, value: secret.encoded()))
+        try await commit(next, changes: [credentials.change(for: linked, value: secret.encoded())])
     }
     #endif
 
@@ -291,25 +296,43 @@ final class Library {
         try await commit(next)
     }
 
+    private func sessionStore() throws -> ProfileSecretStore {
+        if let sessions { return ProfileSecretStore(reader: sessions) }
+        return try ProfileSecretStore()
+    }
+
     func importProfiles(_ profiles: [Profile]) async throws {
+        try await importProfiles(ProfileBatch(profiles: profiles))
+    }
+
+    func importProfiles(_ batch: ProfileBatch, credentials: ProfileSecretStore? = nil) async throws {
+        let profiles = batch.profiles
         guard !profiles.isEmpty else { throw LibraryError.format }
         guard profiles.count <= SubscriptionFeed.profileLimit - state.profiles.count else { throw LibraryError.capacity }
         var next = state
         var endpoints = Set(state.profiles.map(\.endpoint))
         var ids = Set(state.profiles.map(\.id))
+        var secrets = batch.secrets
+        var changes: [ProfileSecretStore.Change] = []
+        let vault = try secrets.isEmpty ? nil : (credentials ?? sessionStore())
         for var profile in profiles {
             try Task.checkCancellation()
-            guard profile.subscriptionID == nil, profile.transport == .socks5 else { throw LibraryError.managed }
+            guard profile.subscriptionID == nil else { throw LibraryError.managed }
             guard ids.insert(profile.id).inserted, endpoints.insert(profile.endpoint).inserted else {
                 throw LibraryError.duplicateProfile
             }
             profile.name = try libraryName(profile.name)
-            _ = try profile.validatedProtocol()
             profile.origin = .imported
             profile.revision = 1
+            _ = try profile.validatedProtocol()
+            if profile.transport == .trojan {
+                guard let vault, let secret = secrets.removeValue(forKey: profile.id) else { throw LibraryError.profile }
+                changes.append(try vault.change(for: profile, value: secret.encoded()))
+            }
             next.profiles.append(profile)
         }
-        try await commit(next)
+        guard secrets.isEmpty else { throw LibraryError.profile }
+        try await commit(next, changes: changes)
     }
 
     func deleteProfile(_ id: UUID, credentials: ProfileSecretStore? = nil) async throws {
@@ -318,8 +341,8 @@ final class Library {
         var next = state
         next.profiles.removeAll { $0.id == id }
         if profile.transport == .trojan {
-            let vault = try credentials ?? ProfileSecretStore()
-            try await commit(next, session: vault.change(for: profile, value: nil))
+            let vault = try credentials ?? sessionStore()
+            try await commit(next, changes: [vault.change(for: profile, value: nil)])
         } else {
             try await commit(next)
         }
@@ -354,8 +377,11 @@ final class Library {
         guard subscriptions.contains(where: { $0.id == id }) else { throw LibraryError.changed }
         var next = state
         next.subscriptions.removeAll { $0.id == id }
+        let revoked = profiles.filter { $0.subscriptionID == id && $0.transport == .trojan }
         next.profiles.removeAll { $0.subscriptionID == id }
-        try await commit(next)
+        guard !revoked.isEmpty else { return try await commit(next) }
+        let vault = try sessionStore()
+        try await commit(next, changes: revoked.map { try vault.change(for: $0, value: nil) })
     }
 
     private func prepare(_ source: Subscription, adding: Bool,
@@ -370,14 +396,16 @@ final class Library {
         try Task.checkCancellation()
         let content = try await fetch(source.url)
         try Task.checkCancellation()
-        let imported = try await parser.parse(content, source: source.id, dns: source.dns, previous: old)
+        let (imported, changes) = try await parser.prepare(content, source: source.id, dns: source.dns,
+                                                           previous: old, sessions: sessions)
         try Task.checkCancellation()
         guard expected == revision, !busy else { throw LibraryError.changed }
         guard profiles.count - old.count + imported.count <= SubscriptionFeed.profileLimit else {
             throw LibraryError.capacity
         }
         if let reason = changeError(old, imported) { throw LibraryError.blocked(reason) }
-        return SubscriptionPreview(adding: adding, previous: old, profiles: imported, source: source, revision: expected)
+        return SubscriptionPreview(changes: changes, adding: adding, previous: old, profiles: imported,
+                                   source: source, revision: expected)
     }
 
     func apply(_ preview: SubscriptionPreview, changeError: ([Profile], [Profile]) -> String?) async throws {
@@ -401,10 +429,10 @@ final class Library {
         let offset = profiles.firstIndex { $0.subscriptionID == source.id } ?? profiles.count
         next.profiles.removeAll { $0.subscriptionID == source.id }
         next.profiles.insert(contentsOf: preview.profiles, at: offset)
-        try await commit(next)
+        try await commit(next, changes: preview.changes)
     }
 
-    private func commit(_ candidate: LibrarySnapshot, session: ProfileSecretStore.Change? = nil) async throws {
+    private func commit(_ candidate: LibrarySnapshot, changes: [ProfileSecretStore.Change] = []) async throws {
         guard loaded else { throw LibraryError.storage }
         guard !busy else { throw LibraryError.changed }
         guard candidate.profiles.count <= SubscriptionFeed.profileLimit else { throw LibraryError.capacity }
@@ -417,7 +445,7 @@ final class Library {
             next.selectedID = nil
         }
         do {
-            revision = try await store.write(next, replacing: revision, session: session)
+            revision = try await store.write(next, replacing: revision, sessions: changes, recoveryReader: sessions)
         } catch LibraryError.keyMissing {
             // The store verified the revision before requesting the existing key.
             // Recovery rechecks both again after the user confirms a reset.

@@ -128,6 +128,48 @@ final class ProfileJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testTrojanLinkPreviewHidesCredentialsAndCancelsWithoutSaving() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let profiles = app.tabBars.buttons["Profiles"]
+        XCTAssertTrue(profiles.waitForExistence(timeout: 15))
+        profiles.tap()
+        app.buttons["addMenu"].tap()
+        app.buttons["Import profiles"].firstMatch.tap()
+        let link = app.secureTextFields["importLink"]
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        link.tap()
+        link.typeText("trojan://Private42@192.0.2.8:443?sni=edge.example#Lab")
+        app.buttons["useLink"].tap()
+        let dns = app.textFields["dns"]
+        XCTAssertTrue(dns.waitForExistence(timeout: 5))
+        dns.tap()
+        dns.typeText("192.0.2.53")
+        app.buttons["saveProfile"].tap()
+        let confirm = app.buttons["confirmProfile"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertTrue(confirm.isEnabled)
+        XCTAssertFalse(app.buttons["Download"].exists)
+        let transport = app.descendants(matching: .any)["reviewTransport"]
+        XCTAssertTrue(transport.waitForExistence(timeout: 5))
+        XCTAssertEqual(transport.value as? String, "Trojan")
+        XCTAssertTrue(app.staticTexts["Lab"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Trojan VPN has not been verified on an iPhone. Use it only for testing."].exists)
+        let hierarchy = app.debugDescription
+        for text in ["Private42", "edge.example", "trojan://"] {
+            XCTAssertFalse(hierarchy.contains(text))
+        }
+        let preview = XCTAttachment(screenshot: app.screenshot())
+        preview.lifetime = .keepAlways
+        add(preview)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No profiles"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testTrojanPreviewHidesPasswordAndDoesNotSaveOnCancel() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

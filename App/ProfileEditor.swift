@@ -155,6 +155,10 @@ struct ProfileEditor: View {
             .interactiveDismissDisabled(pending != nil)
             .onDisappear {
                 pending?.cancel()
+                input = nil
+                url = ""
+                request = nil
+                review = nil
                 #if DEBUG
                 password = ""
                 #endif
@@ -319,7 +323,7 @@ struct ProfileEditor: View {
             let parsed = try await Self.parse(input, dns: resolver)
             try Task.checkCancellation()
             switch parsed {
-            case .profiles(let profiles): review = .batch(profiles)
+            case .profiles(let batch): review = .batch(batch)
             case .subscription(let address): try prepareRequest(address, dns: resolver)
             }
         } else {
@@ -355,7 +359,7 @@ struct ProfileEditor: View {
             }
             #endif
             try await library.save(profile)
-        case .batch(let profiles): try await library.importProfiles(profiles)
+        case .batch(let batch): try await library.importProfiles(batch)
         case .subscription(let preview):
             try await library.apply(preview, changeError: tunnel.changeError(for:replacingWith:))
         }

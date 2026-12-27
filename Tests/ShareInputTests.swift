@@ -104,11 +104,11 @@ final class ShareInputTests: XCTestCase {
             let provider = document(file, type: type, suggestedName: name)
             try writer.put(try await ShareInput.read([item(provider)]))
             let data = try XCTUnwrap(reader.take())
-            guard case .profiles(let profiles) = try ProfileImport.parse(data, dns: "192.0.2.53") else {
+            guard case .profiles(let batch) = try ProfileImport.parse(data, dns: "192.0.2.53") else {
                 return XCTFail("Unexpected subscription")
             }
-            XCTAssertEqual(profiles.map(\.name), ["Office"])
-            XCTAssertEqual(profiles.map(\.endpoint), ["192.0.2.1:1080"])
+            XCTAssertEqual(batch.profiles.map(\.name), ["Office"])
+            XCTAssertEqual(batch.profiles.map(\.endpoint), ["192.0.2.1:1080"])
             XCTAssertNil(try reader.take())
         }
     }
@@ -122,6 +122,25 @@ final class ShareInputTests: XCTestCase {
             _ = try await ShareInput.read([item(provider)])
             XCTFail("The original extension was ignored")
         } catch ImportInbox.Failure.invalid {}
+    }
+
+    func testSharedTrojanLinkIsConsumedOnceAndKeepsCredentialsOutOfProfiles() async throws {
+        let inbox = ImportInbox(container: try temporaryDirectory())
+        let link = try XCTUnwrap(URL(string: "trojan://pass%40word@192.0.2.1:443?sni=edge.example#Office"))
+        let provider = NSItemProvider(item: link as NSURL, typeIdentifier: UTType.url.identifier)
+        try inbox.put(try await ShareInput.read([item(provider)]))
+        let data = try XCTUnwrap(inbox.take())
+        XCTAssertNil(try inbox.take())
+        guard case .profiles(let batch) = try ProfileImport.parse(data, dns: "192.0.2.53") else {
+            return XCTFail("Unexpected subscription")
+        }
+        let saved = try XCTUnwrap(batch.profiles.first)
+        XCTAssertEqual(saved.name, "Office")
+        XCTAssertEqual(saved.transport, .trojan)
+        XCTAssertTrue(batch.secrets[saved.id]?.password == "pass@word")
+        let encoded = try JSONEncoder().encode(saved)
+        XCTAssertNil(encoded.range(of: Data("pass@word".utf8)))
+        XCTAssertNil(encoded.range(of: Data("edge.example".utf8)))
     }
 
     func testExpiredURLIsNotDeliveredForParsing() async throws {

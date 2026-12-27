@@ -7,7 +7,7 @@ enum ProfileImportError: String, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unsupportedProtocol: String(localized: "This iOS version supports SOCKS5 only.")
+        case .unsupportedProtocol: String(localized: "This protocol is unavailable in this version.")
         case .xhttp: String(localized: "VLESS over xHTTP is unavailable in this iOS version.")
         case .shadowsocks2022: String(localized: "Shadowsocks 2022 is unavailable in this iOS version.")
         case .credentials: String(localized: "This version cannot use SOCKS5 credentials. Choose a server without authentication.")
@@ -56,24 +56,34 @@ struct ProfileCapabilities: Equatable {
 }
 
 extension Profile {
-    var capabilities: ProfileCapabilities {
-        let reason: ProfileImportError?
+    fileprivate var importIssue: ProfileImportError? {
         if schemaVersion != 2 || revision == 0 || (origin == .subscription) != (subscriptionID != nil) {
-            reason = .unsupportedField
-        } else if transport == .trojan && (secretReference == nil || origin != .manual) { reason = .unsupportedField }
-        else if transport == .socks5 && secretReference != nil { reason = .credentials }
-        else if let endpointError = ProfileImport.endpointError(server, port) { reason = endpointError }
-        else if !Self.validDNS(dns) || server == dns { reason = .invalidDNS }
-        else { reason = nil }
+            return .unsupportedField
+        }
+        if transport == .trojan && secretReference == nil { return .unsupportedField }
+        if transport == .socks5 && secretReference != nil { return .credentials }
+        if let issue = ProfileImport.endpointError(server, port) { return issue }
+        if !Self.validDNS(dns) || server == dns { return .invalidDNS }
+        return nil
+    }
+
+    var capabilities: ProfileCapabilities {
         #if !DEBUG
         if transport == .trojan { return ProfileCapabilities(schemaVersion: schemaVersion, reason: .unsupportedProtocol, transport: transport) }
         #endif
-        return ProfileCapabilities(schemaVersion: schemaVersion, reason: reason, transport: transport)
+        return ProfileCapabilities(schemaVersion: schemaVersion, reason: importIssue, transport: transport)
     }
 }
 
+struct ProfileBatch: Equatable, CustomStringConvertible {
+    var profiles: [Profile]
+    var secrets: [UUID: TrojanSecret] = [:]
+
+    var description: String { "ProfileBatch(\(profiles.count) profiles)" }
+}
+
 enum ProfileImport {
-    case profiles([Profile])
+    case profiles(ProfileBatch)
     case subscription(URL)
 
     static func displayHost(_ url: URL) -> String {
@@ -93,7 +103,7 @@ enum ProfileImport {
     static func parse(_ data: Data, dns: String) throws -> ProfileImport {
         let content = try text(data)
         if let url = try subscriptionURL(content) { return .subscription(url) }
-        return .profiles(try profiles(content, dns: dns, source: nil, previous: []))
+        return .profiles(try collect(content, dns: dns, source: nil, previous: []))
     }
 
     private static func text(_ data: Data) throws -> String {
@@ -107,7 +117,7 @@ enum ProfileImport {
     static func validate(_ profile: Profile) throws -> Profile {
         var profile = profile
         profile.name = try libraryName(profile.name)
-        if let issue = profile.capabilities.reason { throw issue }
+        if let issue = profile.importIssue { throw issue }
         _ = try profile.validatedProtocol()
         return profile
     }
@@ -125,19 +135,19 @@ enum ProfileImport {
         return nil
     }
 
-    static func subscriptionProfiles(_ data: Data, source: UUID, dns: String, previous: [Profile]) throws -> [Profile] {
-        try profiles(text(data), dns: dns, source: source, previous: previous)
+    static func batch(_ data: Data, dns: String, source: UUID? = nil, previous: [Profile] = []) throws -> ProfileBatch {
+        try collect(text(data), dns: dns, source: source, previous: previous)
     }
 
-    private static func profiles(_ content: String, dns: String, source: UUID?, previous: [Profile]) throws -> [Profile] {
+    private static func collect(_ content: String, dns: String, source: UUID?, previous: [Profile]) throws -> ProfileBatch {
         var prior = [String: Profile]()
         for profile in previous where profile.subscriptionID == source { prior[profile.endpoint] = profile }
         var seen = Set<String>()
-        var result: [Profile] = []
+        var result = ProfileBatch(profiles: [])
 
-        func append(_ server: String, _ port: Int, _ label: String?) throws {
+        func append(_ server: String, _ port: Int, _ label: String?, _ secret: TrojanSecret?) throws {
             try Task.checkCancellation()
-            guard result.count < SubscriptionFeed.profileLimit else { throw LibraryError.capacity }
+            guard result.profiles.count < SubscriptionFeed.profileLimit else { throw LibraryError.capacity }
             var profile = Profile(name: "", server: server, port: port, dns: dns, subscriptionID: source)
             if let issue = endpointError(server, port) { throw issue }
             guard seen.insert(profile.endpoint).inserted else { throw ProfileImportError.duplicateEndpoint }
@@ -150,8 +160,14 @@ enum ProfileImport {
                 }
             }
             if source == nil { profile.origin = .imported }
-            profile.name = try libraryName(label ?? profile.endpoint)
-            result.append(profile)
+            profile.name = try displayName(label, endpoint: profile.endpoint, secret: secret)
+            if let secret {
+                guard (try? secret.encoded()) != nil else { throw ProfileImportError.unsupportedField }
+                profile.transport = .trojan
+                profile.secretReference = UUID()
+                result.secrets[profile.id] = secret
+            }
+            result.profiles.append(profile)
         }
 
         if content.hasPrefix("{") {
@@ -164,13 +180,26 @@ enum ProfileImport {
                 try parseLink(raw, append: append)
             }
         }
-        guard !result.isEmpty else { throw LibraryError.format }
+        guard !result.profiles.isEmpty else { throw LibraryError.format }
         // Diagnose unsupported options before requesting a resolver from the user.
-        for profile in result {
+        for profile in result.profiles {
             try Task.checkCancellation()
             _ = try validate(profile)
         }
         return result
+    }
+
+    private static func displayName(_ label: String?, endpoint: String, secret: TrojanSecret?) throws -> String {
+        guard let label else { return endpoint }
+        // A tag can repeat a share link, even on another transport. Decode only for
+        // inspection so ordinary names retain their literal percent signs.
+        func privateValue(_ value: String) -> Bool {
+            if value.contains("://") { return true }
+            guard let secret else { return false }
+            return value.contains(secret.password) || value.range(of: secret.serverName, options: .caseInsensitive) != nil
+        }
+        if privateValue(label) || label.removingPercentEncoding.map(privateValue) == true { return endpoint }
+        return try libraryName(label)
     }
 
     private static func decodeList(_ text: String) throws -> String {
@@ -184,21 +213,43 @@ enum ProfileImport {
         return list
     }
 
-    private typealias Append = (String, Int, String?) throws -> Void
+    private typealias Append = (String, Int, String?, TrojanSecret?) throws -> Void
 
     private static func parseLink(_ raw: String, append: Append) throws {
         guard let scheme = raw.range(of: "://") else { throw LibraryError.format }
         let kind = raw[..<scheme.lowerBound].lowercased()
-        guard kind == "socks5" else {
+        guard kind == "socks5" || kind == "trojan" else {
             if kind == "vless", URLComponents(string: raw)?.queryItems?.contains(where: {
                 $0.name == "type" && $0.value == "xhttp"
             }) == true { throw ProfileImportError.xhttp }
             throw ProfileImportError.unsupportedProtocol
         }
         let parts = raw[scheme.upperBound...].split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
-        guard let authority = parts.first else { throw LibraryError.format }
-        if authority.contains("@") { throw ProfileImportError.credentials }
-        if authority.contains("?") {
+        guard var authority = parts.first else { throw LibraryError.format }
+        var label: String?
+        if parts.count == 2 {
+            guard let decoded = parts[1].removingPercentEncoding else { throw LibraryError.format }
+            if kind != "trojan" || !decoded.isEmpty { label = decoded }
+        }
+        var password: String?
+        var tlsName: String?
+        if kind == "trojan" {
+            if let mark = authority.firstIndex(of: "?") {
+                tlsName = try trojanOptions(authority[authority.index(after: mark)...])
+                authority = authority[..<mark]
+            }
+            guard let at = authority.firstIndex(of: "@") else { throw LibraryError.format }
+            let user = authority[..<at]
+            guard user.utf8.count <= ProfileSecretReader.limit * 3, !user.contains(":"),
+                  user.rangeOfCharacter(from: .urlUserAllowed.union(CharacterSet(charactersIn: "%")).inverted) == nil,
+                  let decoded = user.removingPercentEncoding, decoded.contains(where: { !$0.isWhitespace }),
+                  decoded.rangeOfCharacter(from: .controlCharacters) == nil else { throw LibraryError.format }
+            password = decoded
+            if label?.contains(user) == true { label = nil }
+            authority = authority[authority.index(after: at)...]
+            guard !authority.contains("@"), parts.last?.contains("#") != true else { throw LibraryError.format }
+        } else if authority.contains("@") { throw ProfileImportError.credentials }
+        else if authority.contains("?") {
             if URLComponents(string: raw)?.queryItems?.contains(where: {
                 $0.name == "udp" && ["0", "false"].contains($0.value?.lowercased() ?? "")
             }) == true { throw ProfileImportError.udpDisabled }
@@ -209,12 +260,35 @@ enum ProfileImport {
         guard let colon = authority.lastIndex(of: ":") else { throw ProfileImportError.invalidPort }
         let digits = authority[authority.index(after: colon)...]
         guard digits.utf8.count <= 5, let port = Int(digits), digits == String(port) else { throw ProfileImportError.invalidPort }
-        var label: String?
-        if parts.count == 2 {
-            guard let decoded = parts[1].removingPercentEncoding else { throw LibraryError.format }
-            label = decoded
+        let server = String(authority[..<colon])
+        let secret = password.map { TrojanSecret(serverName: tlsName ?? server, password: $0) }
+        try append(server, port, label, secret)
+    }
+
+    private static func trojanOptions(_ query: Substring) throws -> String? {
+        var seen = Set<String>()
+        var tlsName: String?
+        for option in query.split(separator: "&", omittingEmptySubsequences: false) {
+            let pair = option.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard pair.count == 2, let key = pair[0].removingPercentEncoding,
+                  let value = pair[1].removingPercentEncoding, !value.isEmpty,
+                  seen.insert(key == "allowInsecure" ? "insecure" : key).inserted else {
+                throw ProfileImportError.unsupportedField
+            }
+            switch key {
+            case "sni", "serverName", "peer":
+                guard tlsName == nil else { throw ProfileImportError.unsupportedField }
+                tlsName = value
+            case "security" where value.lowercased() == "tls": break
+            case "type" where ["tcp", "original", "none"].contains(value.lowercased()): break
+            case "allowInsecure", "insecure":
+                guard ["0", "false"].contains(value.lowercased()) else { throw ProfileImportError.unsupportedField }
+            case "udp":
+                guard ["1", "true"].contains(value.lowercased()) else { throw ProfileImportError.udpDisabled }
+            default: throw ProfileImportError.unsupportedField
+            }
         }
-        try append(String(authority[..<colon]), port, label)
+        return tlsName
     }
 
     private static func parseOutbounds(_ data: Data, append: Append) throws {
@@ -245,7 +319,7 @@ enum ProfileImport {
                   !CFNumberIsFloatType(number), let port = UInt16(exactly: number.int64Value) else {
                 throw LibraryError.format
             }
-            try append(server, Int(port), entry["tag"] as? String)
+            try append(server, Int(port), entry["tag"] as? String, nil)
         }
         // Foundation collapses duplicate keys and accepts trailing commas. Every accepted
         // value is a scalar apart from the root outbounds array and its objects.

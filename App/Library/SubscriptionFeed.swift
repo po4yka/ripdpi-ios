@@ -88,9 +88,56 @@ actor SubscriptionFeed {
         return data
     }
 
-    func parse(_ data: Data, source: UUID, dns: String, previous: [Profile] = []) throws -> [Profile] {
+    // A preview must not write to Keychain. Keep the reference and revision
+    // when only the label changes so an installed VPN still matches.
+    func prepare(_ data: Data, source: UUID, dns: String, previous: [Profile],
+                 sessions: ProfileSecretReader?) throws -> ([Profile], [ProfileSecretStore.Change]) {
+        var batch = try parse(data, source: source, dns: dns, previous: previous)
+        guard !batch.secrets.isEmpty || previous.contains(where: { $0.transport == .trojan }) else {
+            return (batch.profiles, [])
+        }
+        var old = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
+        var changes: [ProfileSecretStore.Change] = []
+        let reader = try sessions ?? ProfileSecretReader()
+        let vault = ProfileSecretStore(reader: reader)
+        for i in batch.profiles.indices {
+            try Task.checkCancellation()
+            var profile = batch.profiles[i]
+            let value = try batch.secrets[profile.id]?.encoded()
+            if let prior = old.removeValue(forKey: profile.id) {
+                if let binding = ProfileSecretReader.Binding(prior), let value,
+                   prior.dns == profile.dns {
+                    do {
+                        if try reader.read(binding) == value {
+                            batch.profiles[i].secretReference = prior.secretReference
+                            continue
+                        }
+                    } catch ProfileSecretReader.Failure.missing {
+                        // A confirmed refresh can replace a missing item.
+                    }
+                }
+                if prior.transport == .trojan || profile.transport == .trojan {
+                    guard prior.revision < .max else { throw LibraryError.capacity }
+                    profile.revision = prior.revision + 1
+                    batch.profiles[i] = profile
+                }
+                if prior.transport == .trojan {
+                    changes.append(try vault.change(for: prior, value: nil))
+                }
+            }
+            if let value {
+                changes.append(try vault.change(for: profile, value: value))
+            }
+        }
+        for profile in old.values where profile.transport == .trojan {
+            changes.append(try vault.change(for: profile, value: nil))
+        }
+        return (batch.profiles, changes)
+    }
+
+    func parse(_ data: Data, source: UUID, dns: String, previous: [Profile] = []) throws -> ProfileBatch {
         do {
-            return try ProfileImport.subscriptionProfiles(data, source: source, dns: dns, previous: previous)
+            return try ProfileImport.batch(data, dns: dns, source: source, previous: previous)
         } catch let reason as ProfileImportError {
             throw LibraryError.blocked(reason.localizedDescription)
         }

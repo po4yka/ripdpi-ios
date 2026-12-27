@@ -25,13 +25,13 @@ final class LibraryTests: XCTestCase {
     func testImportFormatsAndLabels() async throws {
         let source = UUID()
         for data in [Data(feed.utf8), Data(feed.utf8).base64EncodedData()] {
-            let profiles = try await parser.parse(data, source: source, dns: dns)
+            let profiles = try await parser.parse(data, source: source, dns: dns).profiles
             XCTAssertEqual(profiles.map(\.name), ["Alpha", "Beta"])
             XCTAssertEqual(profiles.map(\.server), ["192.0.2.10", "192.0.2.20"])
             XCTAssertTrue(profiles.allSatisfy { $0.port == 1080 && $0.dns == dns && $0.subscriptionID == source })
         }
         let json = #"{"outbounds":[{"type":"socks","server":"192.0.2.9","server_port":2080,"tag":"Site A","version":"5"}]}"#
-        let list = try await parser.parse(Data(json.utf8), source: source, dns: dns)
+        let list = try await parser.parse(Data(json.utf8), source: source, dns: dns).profiles
         XCTAssertEqual(list.count, 1)
         XCTAssertEqual(list.first?.name, "Site A")
         XCTAssertEqual(list.first?.port, 2080)
@@ -281,11 +281,11 @@ final class LibraryTests: XCTestCase {
     func testExactSubscriptionLimits() async throws {
         var bytes = Data(feed.utf8)
         bytes.append(Data(repeating: 32, count: SubscriptionFeed.byteLimit - bytes.count))
-        let padded = try await parser.parse(bytes, source: UUID(), dns: dns)
+        let padded = try await parser.parse(bytes, source: UUID(), dns: dns).profiles
         XCTAssertEqual(padded.count, 2)
 
         let links = (1...1_000).map { "socks5://192.0.2.20:\($0)" }.joined(separator: "\n")
-        let profiles = try await parser.parse(Data(links.utf8), source: UUID(), dns: dns)
+        let profiles = try await parser.parse(Data(links.utf8), source: UUID(), dns: dns).profiles
         XCTAssertEqual(profiles.count, 1_000)
         let tooMany = links + "\nsocks5://192.0.2.20:1001"
         do {

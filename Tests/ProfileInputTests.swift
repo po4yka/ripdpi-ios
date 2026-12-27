@@ -24,6 +24,34 @@ final class ProfileInputTests: XCTestCase {
             XCTAssertEqual(loaded, bytes)
         }
         XCTAssertEqual(try ProfileInput.text([link]), bytes)
+        XCTAssertEqual(try scanned(bytes), bytes)
+    }
+
+    func testTrojanQRCodePasteAndFileReachTheSamePrivateReview() async throws {
+        let uri = "trojan://Private%40Pass@192.0.2.8:443?sni=edge.example#Lab"
+        let bytes = Data(uri.utf8)
+        let file = directory.appending(path: "feed.txt")
+        try bytes.write(to: file)
+        let loaded = try await ProfileInput.readFile(file)
+        for source in [try scanned(bytes), try ProfileInput.text([uri]), loaded] {
+            XCTAssertNil(try ProfileImport.subscriptionURL(source))
+            let batch = try ProfileImport.batch(source, dns: "192.0.2.53")
+            let review = ImportReview.batch(batch)
+            XCTAssertEqual(review.profiles.count, 1)
+            let profile = try XCTUnwrap(review.profiles.first)
+            XCTAssertEqual(profile.name, "Lab")
+            XCTAssertEqual(profile.endpoint, "192.0.2.8:443")
+            XCTAssertEqual(profile.transport, .trojan)
+            XCTAssertEqual(profile.origin, .imported)
+            XCTAssertEqual(batch.secrets[profile.id], TrojanSecret(serverName: "edge.example", password: "Private@Pass"))
+            let encoded = String(decoding: try JSONEncoder().encode(review.profiles), as: UTF8.self)
+            for sensitive in ["Private", "edge.example", "trojan://"] {
+                XCTAssertFalse(encoded.contains(sensitive))
+            }
+        }
+    }
+
+    private func scanned(_ bytes: Data) throws -> Data {
         let qr = CIFilter.qrCodeGenerator()
         qr.message = bytes
         let code = try XCTUnwrap(qr.outputImage)
@@ -33,7 +61,7 @@ final class ProfileInputTests: XCTestCase {
         let photo = directory.appending(path: "qr.png")
         try CIContext().writePNGRepresentation(of: image, to: photo, format: .RGBA8,
                                                colorSpace: CGColorSpaceCreateDeviceRGB())
-        XCTAssertEqual(try ProfileInput.qrCode(in: photo), bytes)
+        return try ProfileInput.qrCode(in: photo)
     }
 
     func testDamagedPhotoAndImageWithoutACodeAreRejected() throws {

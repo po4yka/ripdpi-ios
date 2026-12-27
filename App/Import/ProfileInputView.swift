@@ -31,7 +31,7 @@ struct ProfileInputView: View {
                 Button("Choose file", systemImage: "doc") { showFiles = true }
                     .accessibilityIdentifier("profileFile")
             } footer: {
-                Text("Paste a SOCKS5 link, a profile list or an HTTPS subscription URL. Files can be TXT, JSON or CONF, up to 512 KiB.")
+                Text("Paste a SOCKS5 or Trojan link, a profile list or an HTTPS subscription URL. Files can be TXT, JSON or CONF, up to 512 KiB.")
             }
             Section {
                 Button("Scan QR code", systemImage: "qrcode.viewfinder") {
@@ -114,7 +114,10 @@ struct ProfileInputView: View {
                 let data = try await read()
                 guard !Task.isCancelled else { return }
                 pending = nil
-                if let data { onInput(data) }
+                if let data {
+                    link = ""
+                    onInput(data)
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 pending = nil

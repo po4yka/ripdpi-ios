@@ -556,3 +556,146 @@ extension ProfileSecretStoreTests {
     }
 }
 #endif
+
+extension ProfileSecretStoreTests {
+    @MainActor
+    func testMixedImportCommitsOnlyAfterConfirmationAndRemovesItsKey() async throws {
+        let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
+        let disk = LibraryStore(directory: directory, account: probe.uuidString)
+        defer {
+            SecItemDelete(disk.keyQuery as CFDictionary)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let library = Library(store: disk, sessions: reader)
+        try await library.load()
+        let password = UUID().uuidString
+        let link = "trojan://\(password)@192.0.2.8:443?sni=edge.example#West"
+        let data = Data(("socks5://192.0.2.9:1080#East\n" + link).utf8)
+        let batch = try ProfileImport.batch(data, dns: profile.dns)
+        let target = try XCTUnwrap(batch.profiles.last)
+        let binding = try store.binding(for: target)
+        XCTAssertThrowsError(try reader.read(binding))
+        var invalid = batch
+        invalid.secrets.removeAll()
+        do { try await library.importProfiles(invalid); XCTFail("Missing credentials") }
+        catch LibraryError.profile {}
+        XCTAssertTrue(library.profiles.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: disk.file.path))
+        try await library.importProfiles(batch)
+        let reopened = Library(store: disk, sessions: reader)
+        try await reopened.load()
+        XCTAssertEqual(reopened.profiles, batch.profiles)
+        XCTAssertEqual(reopened.selectedID, batch.profiles.first?.id)
+        XCTAssertTrue(try TrojanSecret.resolve(binding, using: reader).password == password)
+        let saved = try JSONEncoder().encode(reopened.profiles)
+        for text in [password, "edge.example", "trojan://"] {
+            XCTAssertNil(saved.range(of: Data(text.utf8)))
+        }
+        do { try await reopened.importProfiles(batch); XCTFail("Duplicate import") }
+        catch LibraryError.duplicateProfile {}
+        try await reopened.deleteProfile(target.id)
+        XCTAssertThrowsError(try reader.read(binding))
+        XCTAssertEqual(reopened.profiles.map(\.transport), [.socks5])
+    }
+
+    @MainActor
+    func testSubscriptionKeepsUnchangedKeysAndRotatesAfterReview() async throws {
+        let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
+        let disk = LibraryStore(directory: directory, account: probe.uuidString)
+        defer {
+            SecItemDelete(disk.keyQuery as CFDictionary)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let password = UUID().uuidString
+        let original = "trojan://\(password)@192.0.2.8:443?sni=edge.example"
+        let replacement = "trojan://\(UUID().uuidString)@192.0.2.8:443?sni=next.example"
+        let extra = "\nsocks5://192.0.2.9:1080#East"
+        var body = original + "#West" + extra
+        let library = Library(store: disk, sessions: reader) { _ in Data(body.utf8).base64EncodedData() }
+        try await library.load()
+        let add = try await library.previewSubscription(name: "Feed", url: "https://example.org/set", dns: profile.dns)
+        let first = try XCTUnwrap(add.profiles.first)
+        let binding = try store.binding(for: first)
+        let id = try XCTUnwrap(first.subscriptionID)
+        XCTAssertTrue(library.profiles.isEmpty)
+        XCTAssertThrowsError(try reader.read(binding))
+        try await library.apply(add) { _, _ in nil }
+        XCTAssertTrue(try TrojanSecret.resolve(binding, using: reader).password == password)
+        let manager = NETunnelProviderManager()
+        manager.protocolConfiguration = try InstalledTunnel.configuration(for: first, disconnectOnSleep: false)
+        let tunnel = TunnelController { [manager] }
+        await tunnel.load()
+        body = original + "#Renamed" + extra
+        try await library.refresh(id, changeError: tunnel.changeError(for:replacingWith:))
+        let renamed = try XCTUnwrap(library.selected)
+        XCTAssertEqual(renamed.secretReference, first.secretReference)
+        XCTAssertEqual(renamed.revision, first.revision)
+        XCTAssertEqual(renamed.name, "Renamed")
+        body = replacement + extra
+        let preview = try await library.previewRefresh(id) { _, _ in nil }
+        let updated = try XCTUnwrap(preview.profiles.first)
+        let rotated = try store.binding(for: updated)
+        XCTAssertEqual(updated.id, first.id)
+        XCTAssertEqual(updated.revision, first.revision + 1)
+        XCTAssertNotEqual(updated.secretReference, first.secretReference)
+        XCTAssertThrowsError(try reader.read(rotated))
+        do {
+            try await library.apply(preview, changeError: tunnel.changeError(for:replacingWith:))
+            XCTFail("Ignored a protected configuration")
+        } catch LibraryError.blocked(let message) {
+            XCTAssertEqual(message, String(localized: "Remove the VPN configuration in Settings before changing this profile."))
+        }
+        XCTAssertEqual(library.selected, renamed)
+        XCTAssertTrue(try TrojanSecret.resolve(binding, using: reader).password == password)
+        let disconnected = TunnelController { [] }
+        await disconnected.load()
+        try await library.apply(preview, changeError: disconnected.changeError(for:replacingWith:))
+        XCTAssertThrowsError(try reader.read(binding))
+        XCTAssertEqual(try TrojanSecret.resolve(rotated, using: reader).serverName, "next.example")
+        XCTAssertEqual(library.selected, updated)
+        body = replacement + "\ntrojan://bad@192.0.2.3:443?allowInsecure=1"
+        do { try await library.refresh(id) { _, _ in nil }; XCTFail("Partial refresh") }
+        catch LibraryError.blocked {}
+        XCTAssertEqual(library.selected, updated)
+        try await library.deleteSubscription(id)
+        XCTAssertThrowsError(try reader.read(rotated))
+        XCTAssertTrue(library.profiles.isEmpty)
+        do { try await library.apply(preview) { _, _ in nil }; XCTFail("Stale preview") }
+        catch LibraryError.changed {}
+        XCTAssertThrowsError(try reader.read(rotated))
+    }
+
+    @MainActor
+    func testSubscriptionTransportChangeRevokesOnlyRetiredCredentials() async throws {
+        let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
+        let disk = LibraryStore(directory: directory, account: probe.uuidString)
+        defer {
+            SecItemDelete(disk.keyQuery as CFDictionary)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let socks = "socks5://192.0.2.1:443"
+        let tls = "trojan://\(UUID().uuidString)@192.0.2.1:443?sni=edge.example"
+        let removed = "trojan://\(UUID().uuidString)@192.0.2.2:443?sni=edge.example"
+        var body = socks + "\n" + removed
+        let library = Library(store: disk, sessions: reader) { _ in Data(body.utf8) }
+        try await library.load()
+        try await library.addSubscription(name: "Feed", url: "https://example.org/set", dns: profile.dns)
+        let first = try XCTUnwrap(library.selected)
+        let old = try store.binding(for: XCTUnwrap(library.profiles.last))
+        let id = try XCTUnwrap(first.subscriptionID)
+        body = tls
+        try await library.refresh(id) { _, _ in nil }
+        let second = try XCTUnwrap(library.selected)
+        let new = try store.binding(for: second)
+        XCTAssertThrowsError(try reader.read(old))
+        XCTAssertNoThrow(try reader.read(new))
+        XCTAssertEqual(second.id, first.id)
+        XCTAssertEqual(second.revision, first.revision + 1)
+        body = socks
+        try await library.refresh(id) { _, _ in nil }
+        XCTAssertThrowsError(try reader.read(new))
+        XCTAssertEqual(library.selected?.revision, second.revision + 1)
+        XCTAssertEqual(library.selected?.transport, .socks5)
+        XCTAssertNil(library.selected?.secretReference)
+    }
+}

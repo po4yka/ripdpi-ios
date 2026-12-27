@@ -24,9 +24,11 @@ struct ProfilesView: View {
                 }
             } else {
                 let grouped = Dictionary(grouping: library.profiles, by: \.subscriptionID)
-                let local = matches(grouped[nil] ?? [])
+                let saved = grouped[nil] ?? []
+                let local = matches(saved)
                 if !local.isEmpty {
-                    Section("Manual") { rows(local) }
+                    let title: LocalizedStringKey = saved.contains(where: { $0.origin == .imported }) ? "Local profiles" : "Manual"
+                    Section(title) { rows(local) }
                 }
                 ForEach(library.subscriptions) { source in
                     let all = grouped[source.id] ?? []
