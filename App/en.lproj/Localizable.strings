@@ -8,6 +8,7 @@
 "Appearance" = "Appearance";
 "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile." = "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile.";
 "Authentication rejected" = "Authentication rejected";
+"Camera unavailable. Check camera access in Settings, choose a photo or file, or paste a link." = "Camera unavailable. Check camera access in Settings, choose a photo or file, or paste a link.";
 "Cancel" = "Cancel";
 "Cancel check" = "Cancel check";
 "Cannot update profiles" = "Cannot update profiles";
@@ -19,6 +20,10 @@
 "Check the profile address, port and DNS server." = "Check the profile address, port and DNS server.";
 "Check the proxy" = "Check the proxy";
 "Checking…" = "Checking…";
+"Choose QR image" = "Choose QR image";
+"Choose a clear image with one QR code that contains text." = "Choose a clear image with one QR code that contains text.";
+"Choose a readable TXT, JSON or CONF file." = "Choose a readable TXT, JSON or CONF file.";
+"Choose file" = "Choose file";
 "Connect" = "Connect";
 "Connect to this SOCKS5 server?" = "Connect to this SOCKS5 server?";
 "Connected" = "Connected";
@@ -91,6 +96,8 @@
 "Packets from old sessions" = "Packets from old sessions";
 "Packets received" = "Packets received";
 "Packets sent" = "Packets sent";
+"Paste a SOCKS5 link, a profile list or an HTTPS subscription URL. Files can be TXT, JSON or CONF, up to 512 KiB." = "Paste a SOCKS5 link, a profile list or an HTTPS subscription URL. Files can be TXT, JSON or CONF, up to 512 KiB.";
+"Paste one text item with a link or a list of profiles." = "Paste one text item with a link or a list of profiles.";
 "Path reconnects" = "Path reconnects";
 "Port" = "Port";
 "Privacy policy" = "Privacy policy";
@@ -101,6 +108,8 @@
 "RIPDPI" = "RIPDPI";
 "RIPDPI does not track you or send analytics to the developer. A report leaves the app only when you share it. It excludes addresses, profile names and subscription links." = "RIPDPI does not track you or send analytics to the developer. A report leaves the app only when you share it. It excludes addresses, profile names and subscription links.";
 "RIPDPI encrypts profiles and subscription URLs with a key that stays on this iPhone. The library is excluded from backups. iOS stores the installed VPN configuration separately." = "RIPDPI encrypts profiles and subscription URLs with a key that stays on this iPhone. The library is excluded from backups. iOS stores the installed VPN configuration separately.";
+"RIPDPI reads the QR code on this iPhone. It contacts a subscription server only after you confirm." = "RIPDPI reads the QR code on this iPhone. It contacts a subscription server only after you confirm.";
+"Reading profile data…" = "Reading profile data…";
 "Reading tunnel statistics…" = "Reading tunnel statistics…";
 "Received" = "Received";
 "Reconnect" = "Reconnect";
@@ -122,6 +131,7 @@
 "SOCKS5 greeting" = "SOCKS5 greeting";
 "Save" = "Save";
 "Save DNS" = "Save DNS";
+"Scan QR code" = "Scan QR code";
 "Select a profile to check its server." = "Select a profile to check its server.";
 "Select profile" = "Select profile";
 "Sent" = "Sent";
@@ -150,6 +160,7 @@
 "The library is damaged and cannot be opened." = "The library is damaged and cannot be opened.";
 "The library key is missing. Your saved profiles cannot be decrypted." = "The library key is missing. Your saved profiles cannot be decrypted.";
 "The profile contains unsupported settings. Nothing was imported." = "The profile contains unsupported settings. Nothing was imported.";
+"The profile data exceeds 512 KiB." = "The profile data exceeds 512 KiB.";
 "The report excludes addresses, profile names and subscription details." = "The report excludes addresses, profile names and subscription details.";
 "The server check sends only a SOCKS5 greeting. The DNS check also asks the proxy to connect to your resolver on TCP port 53 and sends a root SOA query through its UDP relay. Neither check tests the system VPN route." = "The server check sends only a SOCKS5 greeting. The DNS check also asks the proxy to connect to your resolver on TCP port 53 and sends a root SOA query through its UDP relay. Neither check tests the system VPN route.";
 "The subscription must contain only compatible SOCKS5 profiles." = "The subscription must contain only compatible SOCKS5 profiles.";

@@ -29,7 +29,7 @@ targets:
   RIPDPI:
     templates: [Product]
     type: application
-    sources: [App, Licenses]
+    sources: [App, Shared, Licenses]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(RIPDPI_BUNDLE_ID)

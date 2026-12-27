@@ -8,6 +8,7 @@
 "Appearance" = "Оформление";
 "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile." = "Для новых профилей и подписок. Если оставить поле пустым, DNS нужно будет указывать для каждого профиля.";
 "Authentication rejected" = "Сервер отклонил авторизацию";
+"Camera unavailable. Check camera access in Settings, choose a photo or file, or paste a link." = "Камера недоступна. Проверьте доступ в Настройках, выберите фото или файл либо вставьте ссылку.";
 "Cancel" = "Отмена";
 "Cancel check" = "Отменить проверку";
 "Cannot update profiles" = "Не удалось обновить профили";
@@ -19,6 +20,10 @@
 "Check the profile address, port and DNS server." = "Проверьте адрес профиля, порт и DNS-сервер.";
 "Check the proxy" = "Проверить прокси";
 "Checking…" = "Проверка…";
+"Choose QR image" = "Выбрать фото с QR-кодом";
+"Choose a clear image with one QR code that contains text." = "Выберите чёткое изображение с одним QR-кодом, содержащим текст.";
+"Choose a readable TXT, JSON or CONF file." = "Выберите доступный для чтения файл TXT, JSON или CONF.";
+"Choose file" = "Выбрать файл";
 "Connect" = "Подключить";
 "Connect to this SOCKS5 server?" = "Подключиться к этому SOCKS5-серверу?";
 "Connected" = "Подключено";
@@ -91,6 +96,8 @@
 "Packets from old sessions" = "Пакеты прошлых сеансов";
 "Packets received" = "Принято пакетов";
 "Packets sent" = "Отправлено пакетов";
+"Paste a SOCKS5 link, a profile list or an HTTPS subscription URL. Files can be TXT, JSON or CONF, up to 512 KiB." = "Вставьте ссылку SOCKS5, список профилей или HTTPS-ссылку на подписку. Подойдут файлы TXT, JSON или CONF до 512 КиБ.";
+"Paste one text item with a link or a list of profiles." = "Вставьте одну ссылку или список профилей в виде текста.";
 "Path reconnects" = "Переподключений при смене сети";
 "Port" = "Порт";
 "Privacy policy" = "Политика конфиденциальности";
@@ -101,6 +108,8 @@
 "RIPDPI" = "RIPDPI";
 "RIPDPI does not track you or send analytics to the developer. A report leaves the app only when you share it. It excludes addresses, profile names and subscription links." = "RIPDPI не отслеживает ваши действия и не отправляет аналитику разработчику. Только вы решаете, с кем поделиться отчётом. В нём нет адресов, имён профилей и ссылок подписок.";
 "RIPDPI encrypts profiles and subscription URLs with a key that stays on this iPhone. The library is excluded from backups. iOS stores the installed VPN configuration separately." = "RIPDPI шифрует профили и ссылки подписок ключом, который остаётся на этом iPhone. Библиотека не попадает в резервные копии. Установленную конфигурацию VPN система iOS хранит отдельно.";
+"RIPDPI reads the QR code on this iPhone. It contacts a subscription server only after you confirm." = "RIPDPI распознаёт QR-код на этом iPhone и обращается к серверу подписки только после подтверждения.";
+"Reading profile data…" = "Чтение данных профиля…";
 "Reading tunnel statistics…" = "Получаем статистику туннеля…";
 "Received" = "Принято";
 "Reconnect" = "Переподключить";
@@ -122,6 +131,7 @@
 "SOCKS5 greeting" = "Приветствие SOCKS5";
 "Save" = "Сохранить";
 "Save DNS" = "Сохранить DNS";
+"Scan QR code" = "Сканировать QR-код";
 "Select a profile to check its server." = "Выберите профиль для проверки сервера.";
 "Select profile" = "Выбрать профиль";
 "Sent" = "Отправлено";
@@ -150,6 +160,7 @@
 "The library is damaged and cannot be opened." = "Библиотека повреждена. Открыть её невозможно.";
 "The library key is missing. Your saved profiles cannot be decrypted." = "Ключ библиотеки утрачен. Расшифровать сохранённые профили невозможно.";
 "The profile contains unsupported settings. Nothing was imported." = "Профиль содержит неподдерживаемые настройки. Импорт отменён.";
+"The profile data exceeds 512 KiB." = "Размер данных превышает 512 КиБ.";
 "The report excludes addresses, profile names and subscription details." = "Отчёт не содержит адресов, названий профилей и данных подписок.";
 "The server check sends only a SOCKS5 greeting. The DNS check also asks the proxy to connect to your resolver on TCP port 53 and sends a root SOA query through its UDP relay. Neither check tests the system VPN route." = "Проверка сервера отправляет только приветствие SOCKS5. При проверке DNS прокси также подключается к вашему DNS-серверу по TCP на порт 53 и передаёт запрос SOA корневой зоны через UDP. Обе проверки выполняются отдельно от системного маршрута VPN.";
 "The subscription must contain only compatible SOCKS5 profiles." = "Подписка должна содержать только совместимые профили SOCKS5.";
