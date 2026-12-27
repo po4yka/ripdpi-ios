@@ -36,6 +36,7 @@
 "Connect to this SOCKS5 server?" = "Connect to this SOCKS5 server?";
 "Connected" = "Connected";
 "Connecting" = "Connecting";
+"Connecting in RIPDPI will replace the profile installed in iOS." = "Connecting in RIPDPI will replace the profile installed in iOS.";
 "Connection" = "Connection";
 "Connection error" = "Connection error";
 "Could not access the library. Try again." = "Could not access the library. Try again.";
@@ -91,6 +92,7 @@
 "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh." = "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh.";
 "Import profiles" = "Import profiles";
 "In use" = "In use";
+"Installed in iOS" = "Installed in iOS";
 "Installed setting" = "Installed setting";
 "Invalid VPN configuration" = "Invalid VPN configuration";
 "Invalid reply" = "Invalid reply";
@@ -108,7 +110,7 @@
 "Network" = "Network";
 "Network requests" = "Network requests";
 "New profile" = "New profile";
-"Next connection" = "Next connection";
+"Next connection in RIPDPI" = "Next connection in RIPDPI";
 "No address is suitable for a separate server route." = "No address is suitable for a separate server route.";
 "No matching DNS reply within 5 seconds" = "No matching DNS reply within 5 seconds";
 "No profile selected" = "No profile selected";
@@ -251,3 +253,4 @@
 "When you import or refresh a subscription, the provider receives the request, including the URL and your network address. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy." = "When you import or refresh a subscription, the provider receives the request, including the URL and your network address. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy.";
 "Wi-Fi" = "Wi-Fi";
 "Your saved profiles and subscriptions will remain on this device." = "Your saved profiles and subscriptions will remain on this device.";
+"iOS has a different version" = "iOS has a different version";

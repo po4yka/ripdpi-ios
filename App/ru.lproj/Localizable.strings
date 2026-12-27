@@ -36,6 +36,7 @@
 "Connect to this SOCKS5 server?" = "Подключиться к этому SOCKS5-серверу?";
 "Connected" = "Подключено";
 "Connecting" = "Подключение…";
+"Connecting in RIPDPI will replace the profile installed in iOS." = "При подключении из RIPDPI приложение заменит профиль, установленный в iOS.";
 "Connection" = "Подключение";
 "Connection error" = "Ошибка подключения";
 "Could not access the library. Try again." = "Не удалось получить доступ к библиотеке. Повторите попытку.";
@@ -91,6 +92,7 @@
 "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh." = "Поддерживаются ссылки SOCKS5, списки Base64 и серверы SOCKS из sing-box. Приложение обращается по ссылке только при импорте и обновлении.";
 "Import profiles" = "Импорт профилей";
 "In use" = "Используется";
+"Installed in iOS" = "Установлен в iOS";
 "Installed setting" = "В конфигурации VPN";
 "Invalid VPN configuration" = "Недействительная конфигурация VPN";
 "Invalid reply" = "Некорректный ответ";
@@ -108,7 +110,7 @@
 "Network" = "Сеть";
 "Network requests" = "Сетевые запросы";
 "New profile" = "Новый профиль";
-"Next connection" = "При следующем подключении";
+"Next connection in RIPDPI" = "Следующее подключение в RIPDPI";
 "No address is suitable for a separate server route." = "Нет адреса, подходящего для отдельного маршрута к серверу.";
 "No matching DNS reply within 5 seconds" = "За 5 секунд не получен подходящий ответ DNS";
 "No profile selected" = "Профиль не выбран";
@@ -251,3 +253,4 @@
 "When you import or refresh a subscription, the provider receives the request, including the URL and your network address. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy." = "При импорте или обновлении подписки провайдер получает запрос со ссылкой и вашим сетевым адресом. Проверка сервера обращается к выбранному прокси. Отдельная проверка DNS также обращается через прокси к указанному DNS-серверу.";
 "Wi-Fi" = "Wi-Fi";
 "Your saved profiles and subscriptions will remain on this device." = "Сохранённые профили и подписки останутся на устройстве.";
+"iOS has a different version" = "В iOS установлена другая версия";

@@ -89,3 +89,21 @@ struct VPNConfiguration: Identifiable, Equatable {
             current.disconnectOnSleep == disconnectOnSleep && (manager.localizedDescription ?? "RIPDPI") == name
     }
 }
+
+// The app selection can differ from the configuration that iOS starts from Settings.
+enum ProfileUse: Equatable {
+    case active, installed, next, differentRevision
+
+    static func state(of profile: Profile, selectedID: UUID?, known: Bool,
+                      configurations: [VPNConfiguration]) -> Self? {
+        guard known, configurations.count <= 1 else { return nil }
+        if let entry = configurations.first {
+            guard let installed = entry.installed, entry.stillMatchesManager() else { return nil }
+            if installed.id == profile.id {
+                guard installed.matches(profile) else { return .differentRevision }
+                return entry.status == .connected ? .active : .installed
+            }
+        }
+        return profile.id == selectedID ? .next : nil
+    }
+}

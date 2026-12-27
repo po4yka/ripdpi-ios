@@ -5,6 +5,32 @@ import XCTest
 final class TunnelTests: XCTestCase {
     private let profile = Profile(name: "Office", server: "192.0.2.1", port: 1080, dns: "192.0.2.53")
 
+    func testSelectionIsSeparateFromInstalledAndActiveRevisions() throws {
+        let manager = NETunnelProviderManager()
+        manager.protocolConfiguration = try InstalledTunnel.configuration(for: profile, disconnectOnSleep: false)
+        var saved = try XCTUnwrap(VPNConfiguration(manager))
+        let next = Profile(name: "Next", server: "192.0.2.2", port: 1080, dns: profile.dns)
+        func state(_ item: Profile) -> ProfileUse? {
+            ProfileUse.state(of: item, selectedID: next.id, known: true, configurations: [saved])
+        }
+        for status in [NEVPNStatus.connecting, .disconnecting, .disconnected, .reasserting] {
+            saved.status = status
+            XCTAssertEqual(state(profile), .installed)
+            XCTAssertEqual(state(next), .next)
+        }
+        saved.status = .connected
+        XCTAssertEqual(state(profile), .active)
+        XCTAssertEqual(state(next), .next)
+        var newer = profile
+        newer.revision += 1
+        XCTAssertEqual(state(newer), .differentRevision)
+        XCTAssertNil(ProfileUse.state(of: next, selectedID: next.id, known: false, configurations: [saved]))
+        XCTAssertNil(ProfileUse.state(of: next, selectedID: next.id, known: true, configurations: [saved, saved]))
+        manager.protocolConfiguration = try InstalledTunnel.configuration(for: next, disconnectOnSleep: false)
+        XCTAssertNil(state(profile))
+        XCTAssertNil(state(next))
+    }
+
     func testProviderRoundTripAndOwnership() throws {
         let config = try InstalledTunnel.configuration(for: profile, disconnectOnSleep: true)
         XCTAssertEqual(config.providerBundleIdentifier, try XCTUnwrap(Bundle.main.bundleIdentifier) + ".PacketTunnel")

@@ -104,11 +104,20 @@ struct ProfilesView: View {
                             .foregroundStyle(library.selectedID == profile.id ? Color.accentColor : Color.secondary)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(profile.name).foregroundStyle(.primary)
-                            if tunnel.active, tunnel.configurations.contains(where: { $0.installed?.matches(profile) == true && !$0.status.permitsConfigurationChange }) {
-                                Label("In use", systemImage: "checkmark.shield").font(.caption)
-                            } else if library.selectedID == profile.id, !tunnel.configurations.contains(where: { $0.installed?.matches(profile) == true }) {
-                                Text("Next connection").font(.caption).foregroundStyle(.secondary)
+                            Group {
+                                switch ProfileUse.state(of: profile, selectedID: library.selectedID,
+                                                        known: tunnel.configurationKnown,
+                                                        configurations: tunnel.configurations) {
+                                case .active: Label("In use", systemImage: "checkmark.shield")
+                                case .installed: Text("Installed in iOS").foregroundStyle(.secondary)
+                                case .next: Text("Next connection in RIPDPI").foregroundStyle(.secondary)
+                                case .differentRevision:
+                                    Label("iOS has a different version", systemImage: "exclamationmark.triangle")
+                                        .foregroundStyle(.orange)
+                                case nil: EmptyView()
+                                }
                             }
+                            .font(.caption)
                             Text("\(profile.server):\(String(profile.port))")
                                 .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                         }.privacySensitive()

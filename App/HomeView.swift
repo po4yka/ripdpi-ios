@@ -51,6 +51,18 @@ struct HomeView: View {
                     }
                 }
 
+                if let selected = library.selected, !tunnel.configurations.isEmpty,
+                   ProfileUse.state(of: selected, selectedID: library.selectedID,
+                                    known: tunnel.configurationKnown, configurations: tunnel.configurations) == .next {
+                    if tunnel.active {
+                        LabeledContent("Next connection in RIPDPI", value: selected.name)
+                            .privacySensitive().font(.subheadline)
+                    } else {
+                        Text("Connecting in RIPDPI will replace the profile installed in iOS.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+
                 if let lastCheck {
                     LabeledContent("Last server check") { Text(lastCheck, style: .time) }
                         .font(.subheadline).foregroundStyle(.secondary)
