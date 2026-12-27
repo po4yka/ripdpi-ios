@@ -14,12 +14,28 @@ final class TunnelTests: XCTestCase {
         XCTAssertEqual(installed.port, 1080)
         XCTAssertEqual(installed.dns, "192.0.2.53")
         XCTAssertTrue(installed.disconnectOnSleep)
-        XCTAssertEqual(Set(config.providerConfiguration?.keys.map { $0 } ?? []), ["port", "dns", "profileID"])
+        XCTAssertEqual(Set(config.providerConfiguration?.keys.map { $0 } ?? []), ["port", "dns", "profileID", "profileRevision"])
 
         config.providerBundleIdentifier = "example.other.PacketTunnel"
         XCTAssertNil(InstalledTunnel.owned(config))
         XCTAssertNil(InstalledTunnel.profileID(config))
         XCTAssertNil(InstalledTunnel(config))
+    }
+
+    func testInstalledProfileRevisionIsStrictAndLegacyDefaultsToOne() throws {
+        var next = profile
+        next.revision = 2
+        let config = try InstalledTunnel.configuration(for: next, disconnectOnSleep: false)
+        XCTAssertTrue(try XCTUnwrap(InstalledTunnel(config)).matches(next))
+        XCTAssertFalse(try XCTUnwrap(InstalledTunnel(config)).matches(profile))
+        for invalid: Any in ["", "0", "-1", "01", "18446744073709551616", true] {
+            config.providerConfiguration?["profileRevision"] = invalid
+            XCTAssertNil(InstalledTunnel(config))
+        }
+        config.providerConfiguration?.removeValue(forKey: "profileRevision")
+        XCTAssertTrue(try XCTUnwrap(InstalledTunnel(config)).matches(profile))
+        next.secretReference = UUID()
+        XCTAssertThrowsError(try InstalledTunnel.configuration(for: next, disconnectOnSleep: false))
     }
 
     func testReconnectRequiresTheSameProfileAndSettings() throws {

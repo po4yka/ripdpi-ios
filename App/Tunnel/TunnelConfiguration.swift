@@ -3,6 +3,7 @@ import NetworkExtension
 import RipdpiConfiguration
 
 struct InstalledTunnel: Equatable {
+    let revision: UInt64
     let id: UUID
     let server: String
     let port: UInt16
@@ -12,6 +13,13 @@ struct InstalledTunnel: Equatable {
     init?(_ config: NEVPNProtocol?) {
         guard let tunnel = Self.owned(config), let id = Self.profileID(tunnel),
               let endpoint = try? TunnelConfiguration(tunnel) else { return nil }
+        if let value = tunnel.providerConfiguration?["profileRevision"] {
+            guard let raw = value as? String, let revision = UInt64(raw), revision > 0,
+                  String(revision) == raw else { return nil }
+            self.revision = revision
+        } else {
+            revision = 1
+        }
         self.id = id
         server = endpoint.server
         port = endpoint.port
@@ -20,13 +28,15 @@ struct InstalledTunnel: Equatable {
     }
 
     func matches(_ profile: Profile) -> Bool {
-        id == profile.id && server == profile.server && Int(port) == profile.port && dns == profile.dns
+        id == profile.id && revision == profile.revision && server == profile.server && Int(port) == profile.port && dns == profile.dns
     }
 
     static var providerID: String? { Bundle.main.bundleIdentifier.map { $0 + ".PacketTunnel" } }
 
     static func configuration(for profile: Profile, disconnectOnSleep: Bool) throws -> NETunnelProviderProtocol {
+        if let reason = profile.capabilities.reason { throw reason }
         let result = try profile.validatedProtocol()
+        result.providerConfiguration?["profileRevision"] = String(profile.revision)
         result.providerBundleIdentifier = providerID
         result.providerConfiguration?["profileID"] = profile.id.uuidString
         result.disconnectOnSleep = disconnectOnSleep
