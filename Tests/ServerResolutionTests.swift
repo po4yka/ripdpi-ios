@@ -33,7 +33,8 @@ final class ServerResolutionTests: XCTestCase {
                       "example.org?q=1", "socks5://192.0.2.1", "example.org:443", "a.b\0.example",
                       "example..org", ".example.org", "bad-.example", "_invalid.example", "пример.рф",
                       "1.2.3.4.", "012.0.0.1", "0x7f.0.0.0x1", "127.1", "2130706433", "1.2.3.256",
-                      "fe80::1%en0", "[2001:db8::1]", String(repeating: "a", count: 64) + ".example"] {
+                      "fe80::1%en0", "2001:db8::1%4", "64:ff9b::192.00.2.1", "192.0.002.001",
+                      "[2001:db8::1]", String(repeating: "a", count: 64) + ".example"] {
             await expect(.invalidServer) { _ = try await resolver.resolve(server: input) }
         }
         for dns in ["resolver.example", "127.0.0.1", "fd77::1", "0.0.0.0", "fe80::8"] {

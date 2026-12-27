@@ -91,7 +91,15 @@ actor ServerResolution {
     }
 
     private static func isLiteral(_ value: String) -> Bool {
-        guard value.utf8.count < INET6_ADDRSTRLEN, !value.utf8.contains(0) else { return false }
+        // Darwin accepts scoped IPv6 and decimal octets with leading zeros in inet_pton.
+        guard value.utf8.count < INET6_ADDRSTRLEN,
+              value.utf8.allSatisfy({ (48...57).contains($0) || (65...70).contains($0) ||
+                  (97...102).contains($0) || $0 == 46 || $0 == 58 }) else { return false }
+        if value.contains(".") {
+            guard let suffix = value.split(separator: ":").last,
+                  let v4 = IPv4Address(String(suffix)),
+                  v4.rawValue.map({ String($0) }).joined(separator: ".") == suffix else { return false }
+        }
         var storage = in6_addr()
         return inet_pton(value.contains(":") ? AF_INET6 : AF_INET, value, &storage) == 1
     }
