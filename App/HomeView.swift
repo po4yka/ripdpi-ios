@@ -3,11 +3,12 @@ import NetworkExtension
 
 struct HomeView: View {
     @Binding var page: Page
+    var lastCheck: Date?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(Library.self) private var library
     @Environment(TunnelController.self) private var tunnel
     @AppStorage("disconnectOnSleep") private var disconnectOnSleep = false
-    @State private var editor: Editor?
+    @Binding var editor: Editor?
     @State private var confirm = false
 
     private var profile: Profile? {
@@ -50,6 +51,10 @@ struct HomeView: View {
                     }
                 }
 
+                if let lastCheck {
+                    LabeledContent("Last server check") { Text(lastCheck, style: .time) }
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
                 actions
                     .controlSize(.large)
                     .font(.headline)
@@ -87,7 +92,6 @@ struct HomeView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("RIPDPI")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $editor) { ProfileEditor(editor: $0) }
         .confirmationDialog("Connect to this SOCKS5 server?", isPresented: $confirm, titleVisibility: .visible) {
             if let profile {
                 Button("Connect") {
@@ -124,7 +128,11 @@ struct HomeView: View {
                           tunnel.busy || library.busy || library.isRefreshing(profile))
         } else if library.profiles.isEmpty {
             VStack(spacing: 10) {
-                primary("Add profile") { editor = .manual(nil) }
+                Text("Profiles stay on this iPhone. The proxy sees traffic destinations. The DNS server sees domain names. Subscriptions are downloaded only after confirmation.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                primary("Import profiles") { editor = .intake(nil) }
+                    .accessibilityIdentifier("importProfiles")
+                Button("Add profile") { editor = .manual(nil) }
                     .accessibilityIdentifier("addProfile")
                 Button("Add subscription") { editor = .subscription }
                     .accessibilityIdentifier("addSubscription")

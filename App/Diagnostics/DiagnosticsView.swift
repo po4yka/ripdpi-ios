@@ -88,6 +88,7 @@ struct DiagnosticsView: View {
     let sessionID: UUID
     let statsUnavailable: Bool
     let configurationKnown: Bool
+    var didCheck: (Profile, Date) -> Void = { _, _ in }
 
     @Environment(\.scenePhase) private var phase
     @State private var link = NetworkLink.checking
@@ -166,7 +167,9 @@ struct DiagnosticsView: View {
             let result = await ServerCheck.run(server: profile.server, port: profile.port,
                                                dns: request.includeDNS ? profile.dns : nil)
             guard !Task.isCancelled else { return }
+            guard check.request == request else { return }
             check.finish(result, for: request)
+            if let time = check.checkedAt { didCheck(profile, time) }
         }
         .onChange(of: profile) { check.reset() }
         .onChange(of: configurationKnown) { check.reset() }

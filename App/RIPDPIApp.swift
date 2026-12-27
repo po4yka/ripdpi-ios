@@ -1,3 +1,4 @@
+import Network
 import NetworkExtension
 import SwiftUI
 
@@ -47,6 +48,12 @@ private struct RootView: View {
     @State private var loaded = false
     @State private var loadError: String?
     @State private var confirmReset = false
+    @State private var editor: Editor?
+    @State private var lastCheck: Date?
+
+    private var currentProfile: Profile? {
+        tunnel.active ? tunnel.activeProfile(in: library.profiles) : library.selected
+    }
 
     private var safeToReset: Bool {
         library.canReset && !library.busy && tunnel.configurationKnown &&
@@ -92,6 +99,19 @@ private struct RootView: View {
                 ProgressView()
             }
         }
+        .sheet(item: $editor) { ProfileEditor(editor: $0) }
+        .onChange(of: currentProfile) { lastCheck = nil }
+        .onChange(of: tunnel.sessionID) { lastCheck = nil }
+        .task(id: phase) {
+            lastCheck = nil
+            guard phase == .active else { return }
+            let monitor = NWPathMonitor()
+            defer { monitor.cancel() }
+            for await _ in monitor {
+                if Task.isCancelled { return }
+                lastCheck = nil
+            }
+        }
         .task(id: phase) {
             guard phase == .active else { return }
             if (!loaded || library.recoveryReason != nil) && !library.busy { await load() }
@@ -115,16 +135,17 @@ private struct RootView: View {
 
     private var tabs: some View {
         TabView(selection: $page) {
-            NavigationStack { HomeView(page: $page) }
+            NavigationStack { HomeView(page: $page, lastCheck: lastCheck, editor: $editor) }
                 .tabItem { Label("Connection", systemImage: "power.circle") }.tag(Page.home)
-            NavigationStack { ProfilesView() }
+            NavigationStack { ProfilesView(editor: $editor) }
                 .tabItem { Label("Profiles", systemImage: "square.stack.3d.up") }.tag(Page.profiles)
             NavigationStack {
-                DiagnosticsView(profile: tunnel.active
-                    ? tunnel.activeProfile(in: library.profiles) : library.selected,
+                DiagnosticsView(profile: currentProfile,
                     stats: tunnel.stats, connected: tunnel.status == .connected,
                     sessionID: tunnel.sessionID, statsUnavailable: tunnel.statsUnavailable,
-                    configurationKnown: tunnel.configurationKnown)
+                    configurationKnown: tunnel.configurationKnown) { profile, date in
+                        if profile == currentProfile { lastCheck = date }
+                    }
             }
             .tabItem { Label("Diagnostics", systemImage: "waveform.path.ecg") }.tag(Page.diagnostics)
             NavigationStack { SettingsView() }

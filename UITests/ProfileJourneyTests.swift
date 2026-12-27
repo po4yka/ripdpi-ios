@@ -29,6 +29,39 @@ final class ProfileJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testSubscriptionReviewHidesTokenAndCancelDoesNotImport() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let profiles = app.tabBars.buttons["Profiles"]
+        XCTAssertTrue(profiles.waitForExistence(timeout: 15))
+        profiles.tap()
+        app.buttons["addMenu"].tap()
+        app.buttons["Import profiles"].firstMatch.tap()
+        let link = app.secureTextFields["importLink"]
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        let intake = XCTAttachment(screenshot: app.screenshot())
+        intake.lifetime = .keepAlways
+        add(intake)
+        link.tap()
+        link.typeText("https://example.invalid/list?token=not-for-display")
+        app.buttons["useLink"].tap()
+        let dns = app.textFields["dns"]
+        XCTAssertTrue(dns.waitForExistence(timeout: 5))
+        dns.tap()
+        dns.typeText("192.0.2.53")
+        app.buttons["saveProfile"].tap()
+        XCTAssertTrue(app.buttons["Download"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["example.invalid"].exists)
+        XCTAssertFalse(app.debugDescription.contains("not-for-display"))
+        XCTAssertFalse(app.buttons["confirmProfile"].exists)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(profiles.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["example.invalid"].waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testCreateRestoreAndRemoveProfile() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -51,6 +84,13 @@ final class ProfileJourneyTests: XCTestCase {
         app.textFields["dns"].tap()
         app.textFields["dns"].typeText("192.0.2.53")
         app.buttons["saveProfile"].tap()
+        let confirm = app.buttons["confirmProfile"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.navigationBars["Review changes"].exists)
+        let preview = XCTAttachment(screenshot: app.screenshot())
+        preview.lifetime = .keepAlways
+        add(preview)
+        confirm.tap()
         let row = app.buttons.containing(.staticText, identifier: String(name)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 6))
         row.tap()

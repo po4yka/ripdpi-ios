@@ -1,11 +1,11 @@
+import NetworkExtension
 import SwiftUI
 
 struct ProfilesView: View {
     @Environment(Library.self) private var library
     @Environment(TunnelController.self) private var tunnel
-    @State private var editor: Editor?
+    @Binding var editor: Editor?
     @State private var search = ""
-    @State private var refreshing: UUID?
     @State private var error: String?
     @State private var deletion: Deletion?
 
@@ -35,17 +35,14 @@ struct ProfilesView: View {
                         Section {
                             rows(visible)
                             HStack {
-                                Button { refresh(source) } label: {
-                                    if refreshing == source.id { ProgressView() }
-                                    else { Label("Refresh", systemImage: "arrow.clockwise") }
-                                }
+                                Button("Refresh", systemImage: "arrow.clockwise") { editor = .refresh(source) }
                                 Spacer()
                                 Button("Delete subscription", systemImage: "trash", role: .destructive) {
                                     deletion = .subscription(source)
                                 }.labelStyle(.iconOnly)
                             }
                             .buttonStyle(.borderless)
-                            .disabled(refreshing != nil)
+                            .disabled(library.busy)
                         } header: {
                             Text(source.name).textCase(nil)
                         } footer: {
@@ -64,7 +61,6 @@ struct ProfilesView: View {
                     .accessibilityIdentifier("addMenu")
             }
         }
-        .sheet(item: $editor) { ProfileEditor(editor: $0) }
         .alert("Cannot update profiles", isPresented: Binding(
             get: { error != nil }, set: { if !$0 { error = nil } }
         )) {
@@ -84,6 +80,8 @@ struct ProfilesView: View {
     }
 
     @ViewBuilder private var addButtons: some View {
+        Button("Import profiles", systemImage: "qrcode.viewfinder") { editor = .intake(nil) }
+            .accessibilityIdentifier("importProfiles")
         Button("Add profile", systemImage: "plus") { editor = .manual(nil) }
         Button("Add subscription", systemImage: "link") { editor = .subscription }
     }
@@ -97,7 +95,7 @@ struct ProfilesView: View {
             HStack(spacing: 12) {
                 Button {
                     Task { @MainActor in
-                        guard !tunnel.locked, !library.busy, refreshing == nil else { return }
+                        guard !tunnel.locked, !library.busy else { return }
                         do { try await library.select(profile.id) } catch { self.error = error.localizedDescription }
                     }
                 } label: {
@@ -106,6 +104,11 @@ struct ProfilesView: View {
                             .foregroundStyle(library.selectedID == profile.id ? Color.accentColor : Color.secondary)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(profile.name).foregroundStyle(.primary)
+                            if tunnel.active, tunnel.configurations.contains(where: { $0.installed?.matches(profile) == true && !$0.status.permitsConfigurationChange }) {
+                                Label("In use", systemImage: "checkmark.shield").font(.caption)
+                            } else if library.selectedID == profile.id, !tunnel.configurations.contains(where: { $0.installed?.matches(profile) == true }) {
+                                Text("Next connection").font(.caption).foregroundStyle(.secondary)
+                            }
                             Text("\(profile.server):\(String(profile.port))")
                                 .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                         }.privacySensitive()
@@ -114,7 +117,7 @@ struct ProfilesView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(library.selectedID == profile.id ? .isSelected : [])
-                .disabled(tunnel.locked || library.busy || refreshing != nil)
+                .disabled(tunnel.locked || library.busy)
                 if profile.subscriptionID == nil {
                     Button("Edit profile", systemImage: "pencil") {
                         if canChange([profile]) { editor = .manual(profile) }
@@ -132,19 +135,6 @@ struct ProfilesView: View {
     private func canChange(_ profiles: [Profile]) -> Bool {
         error = tunnel.changeError(for: profiles)
         return error == nil
-    }
-
-    private func refresh(_ source: Subscription) {
-        guard refreshing == nil else { return }
-        refreshing = source.id
-        Task {
-            defer { refreshing = nil }
-            do {
-                try await library.refresh(source.id, changeError: tunnel.changeError(for:replacingWith:))
-            } catch {
-                self.error = error.localizedDescription
-            }
-        }
     }
 
     private func remove(_ item: Deletion) async {

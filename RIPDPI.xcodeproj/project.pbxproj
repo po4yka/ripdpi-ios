@@ -30,6 +30,7 @@
 		6EEB141F8E72FE57C2C0D03A /* RIPDPIApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61C46A17237507B5FF980F59 /* RIPDPIApp.swift */; };
 		7195A035E36DD24DB0AEA207 /* profile-capabilities.json in Resources */ = {isa = PBXBuildFile; fileRef = 987B572F9A0F05A27005F181 /* profile-capabilities.json */; };
 		7223B5F6DE6688DC916982E0 /* ProfileEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D482766B99C194232820D83 /* ProfileEditor.swift */; };
+		7EDF58F4EE49C759844B83B2 /* ImportReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20CEAB032147CC9EBA038CC9 /* ImportReview.swift */; };
 		813EDCC180B1F25DAF306CEF /* RipdpiKit in Frameworks */ = {isa = PBXBuildFile; productRef = A7DDA93CCAE8DD1594C52CDC /* RipdpiKit */; };
 		91673728948CDAA50DE71BD1 /* ProfileInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D405CE1339D200D58FA110C /* ProfileInputTests.swift */; };
 		939C42DA126CF293C8169867 /* RipdpiKit.revision in Resources */ = {isa = PBXBuildFile; fileRef = 87C25FE3A350BA8F73B1BD18 /* RipdpiKit.revision */; };
@@ -43,6 +44,7 @@
 		BF4009456BD53652AE9A4FC1 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08F20FD26151A8543A8BA9FC /* SettingsView.swift */; };
 		D6DFB9FB90419F15D92CC7A5 /* TunnelStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 607DCD10644DECF65E3F1DA1 /* TunnelStats.swift */; };
 		D89BD15D59407E3E47E576EF /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 4ED00F3C48DA839BAA8002B7 /* Localizable.strings */; };
+		DBC1BF7C9CD877DD602D56FD /* ProfileInputView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C60B58545B5E0B983FEE3CEB /* ProfileInputView.swift */; };
 		DFA79684E14233D93309530E /* ShareInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64368C8BD3947C8076FA7D5D /* ShareInputTests.swift */; };
 		E0E94C499CA26F1015F66E84 /* TunnelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F496B0D38E34B1387FE358A /* TunnelController.swift */; };
 		E0EEAA1C0B2870137B0E7520 /* DiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A2CBFEB44432C60246815E /* DiagnosticsView.swift */; };
@@ -94,6 +96,7 @@
 		0E735687D35B852FDB659092 /* DiagnosticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsTests.swift; sourceTree = "<group>"; };
 		160B01E89EBD5D656BDEBBE3 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		181260CAF8E63B95B74603C8 /* MigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MigrationTests.swift; sourceTree = "<group>"; };
+		20CEAB032147CC9EBA038CC9 /* ImportReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportReview.swift; sourceTree = "<group>"; };
 		27C2E7B8D54A664683194AF8 /* RIPDPITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = RIPDPITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		2C2A3191F5863422FB2DC369 /* ImportInboxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportInboxTests.swift; sourceTree = "<group>"; };
 		2D405CE1339D200D58FA110C /* ProfileInputTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileInputTests.swift; sourceTree = "<group>"; };
@@ -128,6 +131,7 @@
 		B9CC91B9636A988772EBDD91 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C460C9E13FDABA4B98DFD29E /* ServerCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerCheck.swift; sourceTree = "<group>"; };
 		C4C9BB2AE6FC4EFFD47706E3 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		C60B58545B5E0B983FEE3CEB /* ProfileInputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileInputView.swift; sourceTree = "<group>"; };
 		D2FB6C6D8C1336388AF9EB97 /* ProfileInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileInput.swift; sourceTree = "<group>"; };
 		D5B7FEA3F453DC5D3F12906F /* LibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryStore.swift; sourceTree = "<group>"; };
 		DB5D911B247F7E853131FC17 /* PacketTunnelProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketTunnelProvider.swift; sourceTree = "<group>"; };
@@ -160,7 +164,9 @@
 		04C15621E9738A0FF804C8F4 /* Import */ = {
 			isa = PBXGroup;
 			children = (
+				20CEAB032147CC9EBA038CC9 /* ImportReview.swift */,
 				D2FB6C6D8C1336388AF9EB97 /* ProfileInput.swift */,
+				C60B58545B5E0B983FEE3CEB /* ProfileInputView.swift */,
 			);
 			path = Import;
 			sourceTree = "<group>";
@@ -498,12 +504,14 @@
 				E0EEAA1C0B2870137B0E7520 /* DiagnosticsView.swift in Sources */,
 				61C66E9D7B40FF10B1E9E2CB /* HomeView.swift in Sources */,
 				48C66F91648D59EEA325DFF8 /* ImportInbox.swift in Sources */,
+				7EDF58F4EE49C759844B83B2 /* ImportReview.swift in Sources */,
 				BC10E92E4066205F30B229D3 /* Library.swift in Sources */,
 				5CD479D2C13289E1FDA47427 /* LibraryStore.swift in Sources */,
 				1BC2185F09926CC171653EC5 /* PrivacyPolicyView.swift in Sources */,
 				7223B5F6DE6688DC916982E0 /* ProfileEditor.swift in Sources */,
 				B45C2D62AACFA5C3F96CAA62 /* ProfileImport.swift in Sources */,
 				301CA01983CBFE9959C66B4E /* ProfileInput.swift in Sources */,
+				DBC1BF7C9CD877DD602D56FD /* ProfileInputView.swift in Sources */,
 				31F4D89F798A418DCC4944AA /* ProfilesView.swift in Sources */,
 				6EEB141F8E72FE57C2C0D03A /* RIPDPIApp.swift in Sources */,
 				1A1AA695481382CA3F147808 /* SOCKSProbe.swift in Sources */,
@@ -685,6 +693,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = RIPDPI;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan a QR code to import profiles or a subscription.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to your SOCKS5 server and check its availability.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -742,6 +751,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = RIPDPI;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan a QR code to import profiles or a subscription.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to your SOCKS5 server and check its availability.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

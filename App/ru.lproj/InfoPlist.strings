@@ -1,1 +1,2 @@
 "NSLocalNetworkUsageDescription" = "Подключение к вашему серверу SOCKS5 и проверка его доступности.";
+"NSCameraUsageDescription" = "Сканирование QR-кода для импорта профилей или подписки.";
