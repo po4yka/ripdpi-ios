@@ -45,7 +45,7 @@ cmp RipdpiKit.revision "$extension/RipdpiKit.revision"
 xcrun nm -gU "$app/RIPDPI" > .build/host-symbols
 xcrun nm -gU "$share/ShareExtension" > .build/share-symbols
 xcrun nm -gU "$extension/PacketTunnel" > .build/provider-symbols
-for symbol in ripdpi_start ripdpi_start_trojan ripdpi_stop ripdpi_read ripdpi_write ripdpi_queue_drops ripdpi_udp_failure; do
+for symbol in ripdpi_start ripdpi_start_trojan ripdpi_start_secure ripdpi_stop ripdpi_read ripdpi_write ripdpi_queue_drops ripdpi_udp_failure; do
     if grep -Eq " T _${symbol}$" .build/host-symbols .build/share-symbols; then
         echo "The host or share extension links the packet engine: $symbol" >&2
         exit 1
