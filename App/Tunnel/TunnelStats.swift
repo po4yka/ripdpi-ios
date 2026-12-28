@@ -15,6 +15,8 @@ struct TunnelStats: Decodable {
     var workerID: UInt64?
     var udpFailure: WorkerFailure?
     var dnsFailure: WorkerFailure?
+    var dnsResolverIndex: Int?
+    var dnsSwitches: UInt64?
 
     var lastUDPFailure: WorkerFailure.Event? {
         (workerID ?? 0) > 0 ? udpFailure?.event(in: 1...5) : nil

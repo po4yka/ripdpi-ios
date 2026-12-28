@@ -68,6 +68,26 @@ final class ServerResolutionTests: XCTestCase {
         XCTAssertEqual(translated.map(\.address), ["2001:db8::53", "192.0.2.8"])
     }
 
+    func testAllResolversStayInsideTheTunnelAcrossFamiliesAndAliases() async throws {
+        let dns = "192.0.2.53, 2001:DB8::54,64:ff9b::c000:237"
+        let resolver = ServerResolution { _ in
+            ["2001:db8::54", "64:ff9b::c000:235", "192.0.2.55", "192.0.2.8", "2001:db8::8"]
+        }
+        let routes = try await resolver.routes(server: "relay.example", dns: dns)
+        XCTAssertEqual(routes.map(\.address), ["192.0.2.8", "2001:db8::8"])
+        let legacy = ServerResolution { _ in ["10.77.0.2", "192.0.2.7"] }
+        let eligible = try await legacy.routes(server: "relay.example", dns: "192.0.2.53,10.77.0.2")
+        XCTAssertEqual(eligible.map(\.address), ["192.0.2.7"])
+        let literal = ServerResolution { _ in
+            XCTFail("Unsafe lookup")
+            return []
+        }
+        await expect(.unsafeAddress) { _ = try await literal.resolve(server: "192.0.2.55", dns: dns) }
+        for invalid in ["192.0.2.53,", "192.0.2.53,64:ff9b::c000:235", "192.0.2.53,fd77::9"] {
+            await expect(.invalidDNS) { _ = try await literal.resolve(server: "relay.example", dns: invalid) }
+        }
+    }
+
     func testMixedAnswersKeepBothFamiliesAndSkipTheResolver() async throws {
         let resolver = ServerResolution { _ in ["2001:db8::5", "192.0.2.53", "10.77.0.99", "192.0.2.6"] }
         let results = try await resolver.routes(server: "relay.example.", dns: "192.0.2.53")

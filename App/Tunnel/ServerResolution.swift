@@ -56,8 +56,11 @@ actor ServerResolution {
 
         var blocked = Set(attempted.compactMap(Self.addressKey))
         if let dns {
-            guard let key = Self.addressKey(dns) else { throw Failure.invalidDNS }
-            blocked.insert(key)
+            guard let list = Self.canonicalDNS(dns) else { throw Failure.invalidDNS }
+            for address in list.components(separatedBy: ",") {
+                guard let key = TunnelConfiguration.addressKey(address) else { throw Failure.invalidDNS }
+                blocked.insert(key)
+            }
         }
 
         // Reject URLs, user info, scopes and ambiguous numeric forms before any lookup.
@@ -118,7 +121,7 @@ actor ServerResolution {
     // Compare binary addresses, including IPv4 targets under the well-known NAT64 prefix.
     // Keep the original synthesized address for the actual host route.
     private static func addressKey(_ value: String) -> Data? {
-        guard canonicalDNS(value) != nil, !value.hasPrefix("10.77.0.") else { return nil }
+        guard isLiteral(value), canonicalDNS(value) != nil, !value.hasPrefix("10.77.0.") else { return nil }
         return TunnelConfiguration.addressKey(value)
     }
 
