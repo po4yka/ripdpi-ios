@@ -58,6 +58,16 @@ final class ServerResolutionTests: XCTestCase {
         }
     }
 
+    func testIPv6ResolverBlocksBothSpellingsAndNAT64Aliases() async throws {
+        let resolver = ServerResolution { _ in
+            ["2001:DB8:0:0::53", "192.0.2.53", "64:ff9b::c000:235", "192.0.2.8"]
+        }
+        let native = try await resolver.routes(server: "proxy.example", dns: "2001:db8::53")
+        XCTAssertEqual(native.map(\.address), ["192.0.2.53", "64:ff9b::c000:235", "192.0.2.8"])
+        let translated = try await resolver.routes(server: "proxy.example", dns: "64:ff9b::192.0.2.53")
+        XCTAssertEqual(translated.map(\.address), ["2001:db8::53", "192.0.2.8"])
+    }
+
     func testMixedAnswersKeepBothFamiliesAndSkipTheResolver() async throws {
         let resolver = ServerResolution { _ in ["2001:db8::5", "192.0.2.53", "10.77.0.99", "192.0.2.6"] }
         let results = try await resolver.routes(server: "relay.example.", dns: "192.0.2.53")

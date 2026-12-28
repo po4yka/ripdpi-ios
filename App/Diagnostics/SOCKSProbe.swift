@@ -69,9 +69,14 @@ struct SOCKSProbe: Sendable {
         }
     }
 
-    func connect(_ connection: NWConnection, to resolver: IPv4Address) async throws {
-        let request = Data([5, 1, 0, 1]) + resolver.rawValue + Data([0, 53])
-        try await connection.sendProbe(request)
+    static func dnsDestination(_ address: String) -> Data? {
+        if let ip = IPv4Address(address) { return Data([1]) + ip.rawValue + Data([0, 53]) }
+        if let ip = IPv6Address(address) { return Data([4]) + ip.rawValue + Data([0, 53]) }
+        return nil
+    }
+
+    func connect(_ connection: NWConnection, to destination: Data) async throws {
+        try await connection.sendProbe(Data([5, 1, 0]) + destination)
         _ = try await reply(connection)
     }
 
@@ -123,24 +128,25 @@ struct SOCKSProbe: Sendable {
         return (header[3], bound.prefix(length), UInt16(bound[length]) << 8 | UInt16(bound[length + 1]))
     }
 
-    func query(_ datagrams: NWConnection, resolver: IPv4Address) async throws {
+    func query(_ datagrams: NWConnection, destination: Data) async throws {
         // UDP ASSOCIATE envelope, transaction ID, standard recursive query for the root SOA.
-        let envelope = Data([0, 0, 0, 1]) + resolver.rawValue + Data([0, 53])
+        let envelope = Data([0, 0, 0]) + destination
         let id = Data([UInt8.random(in: 0...255), UInt8.random(in: 0...255)])
         let question = Data([0, 0, 6, 0, 1])
         let request = envelope + id + Data([1, 0, 0, 1, 0, 0, 0, 0, 0, 0]) + question
         try await datagrams.sendProbe(request)
-        let response = try await datagrams.readProbe(count: nil)
-        guard response.count >= 27, response.prefix(12) == envelope + id,
-              response[12] & 0xF8 == 0x80, response[14] == 0, response[15] == 1,
-              response[22..<27] == question else { throw Outcome.invalidReply }
-        guard response[12] & 0x02 == 0, response[13] & 0x0F == 0,
-              response[16] != 0 || response[17] != 0 else { throw Outcome.dnsFailure }
+        let datagram = try await datagrams.readProbe(count: nil)
+        guard datagram.starts(with: envelope + id) else { throw Outcome.invalidReply }
+        let response = Data(datagram.dropFirst(envelope.count))
+        guard response.count >= 17, response[2] & 0xF8 == 0x80, response[4] == 0, response[5] == 1,
+              response[12..<17] == question else { throw Outcome.invalidReply }
+        guard response[2] & 0x02 == 0, response[3] & 0x0F == 0,
+              response[6] != 0 || response[7] != 0 else { throw Outcome.dnsFailure }
         // A root SOA query has one SOA answer. Name offsets are relative to the DNS header.
-        guard response[16] == 0, response[17] == 1 else { throw Outcome.invalidReply }
+        guard response[6] == 0, response[7] == 1 else { throw Outcome.invalidReply }
         let offset: Int
-        if response.dropFirst(27).starts(with: [0xC0, 12]) { offset = 29 }
-        else if response.dropFirst(27).first == 0 { offset = 28 }
+        if response.dropFirst(17).starts(with: [0xC0, 12]) { offset = 19 }
+        else if response.dropFirst(17).first == 0 { offset = 18 }
         else { throw Outcome.invalidReply }
         guard response.count >= offset + 10, response[offset..<(offset + 4)] == question.dropFirst() else {
             throw Outcome.invalidReply
@@ -149,7 +155,7 @@ struct SOCKSProbe: Sendable {
         var cursor = offset + 10
         let end = cursor + length
         guard length >= 22, end <= response.count else { throw Outcome.invalidReply }
-        var names = [22: 1, 27: 1] // Question and answer owner both name the root.
+        var names = [12: 1, 17: 1] // Question and answer owner both name the root.
         // MNAME and RNAME must fit before the five 32-bit fields.
         try consumeName(response, cursor: &cursor, end: end - 20, names: &names)
         try consumeName(response, cursor: &cursor, end: end - 20, names: &names)
@@ -175,7 +181,7 @@ struct SOCKSProbe: Sendable {
                 suffix = 1
             } else {
                 guard byte >= 0xC0, cursor < end,
-                      let size = names[10 + ((byte & 0x3F) << 8) + Int(packet[cursor])] else {
+                      let size = names[((byte & 0x3F) << 8) + Int(packet[cursor])] else {
                     throw Outcome.invalidReply
                 }
                 suffix = size

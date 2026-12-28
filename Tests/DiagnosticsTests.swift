@@ -25,8 +25,13 @@ final class DiagnosticsTests: XCTestCase {
     func testRejectsInvalidEndpoints() async {
         let host = await ServerCheck.run(server: "example.invalid", port: 1080)
         XCTAssertEqual(host, ServerCheck(.unavailable))
-        for server in ["192.0.2.53", "64:ff9b::c000:235"] {
-            let result = await ServerCheck.run(server: server, port: 1080, dns: "192.0.2.53", includeDNS: false)
+        for (server, dns) in [("192.0.2.53", "192.0.2.53"), ("64:ff9b::c000:235", "192.0.2.53"),
+                              ("192.0.2.53", "64:ff9b::c000:235"), ("2001:db8::53", "2001:DB8:0:0::53")] {
+            let result = await ServerCheck.run(server: server, port: 1080, dns: dns, includeDNS: false)
+            XCTAssertEqual(result, ServerCheck(.unavailable))
+        }
+        for dns in ["::", "::1", "fe80::1%1", "ff02::1", "[2001:db8::53]", "dns.example"] {
+            let result = await ServerCheck.run(server: "127.0.0.1", port: 1080, dns: dns, includeDNS: true)
             XCTAssertEqual(result, ServerCheck(.unavailable))
         }
         for number in [-1, 0, 65_536] {
@@ -169,6 +174,25 @@ final class DiagnosticsTests: XCTestCase {
         }
     }
 
+    func testIPv6ResolverThroughBothProxyFamilies() async throws {
+        for ipv6 in [false, true] {
+            let result = try await dnsExchange(.expandedUnspecified, ipv6: ipv6, ipv6DNS: true)
+            XCTAssertEqual(result.outcome, .accepted)
+            XCTAssertEqual(result.connect, .accepted)
+            XCTAssertEqual(result.associate, .accepted)
+            XCTAssertEqual(result.dns, .accepted)
+        }
+    }
+
+    func testIPv6ResolverRejectsUnrelatedAndMalformedAnswers() async throws {
+        for mode in [RouteReply.wrongResolver, .wrongPort, .wrongFamily, .wrongID, .truncatedRecord,
+                     .cyclicPointer, .servfail] {
+            let result = try await dnsExchange(mode, ipv6: true, ipv6DNS: true)
+            XCTAssertEqual(result.associate, .accepted)
+            XCTAssertEqual(result.dns, mode == .servfail ? .dnsFailure : .invalidReply, "\(mode)")
+        }
+    }
+
     func testUDPRemainsIndependentOfTCPRefusal() async throws {
         let result = try await dnsExchange(.tcpRefused)
         XCTAssertEqual(result.connect, .denied)
@@ -211,9 +235,10 @@ final class DiagnosticsTests: XCTestCase {
     private enum RouteReply {
         case success, tcpRefused, udpDenied, otherRelay, invalidIPv6Alias, wrongResolver, wrongID, truncatedAnswer, truncatedRecord, servfail
         case expandedUnspecified, closedControl, unexpectedControl, wrongAnswerCount, overlongLabel, cyclicPointer, extraSOAByte
+        case wrongPort, wrongFamily
     }
 
-    private func dnsExchange(_ mode: RouteReply, ipv6: Bool = false) async throws -> ServerCheck {
+    private func dnsExchange(_ mode: RouteReply, ipv6: Bool = false, ipv6DNS: Bool = false) async throws -> ServerCheck {
         let queue = DispatchQueue(label: "diagnostics.dns")
         let local = NWEndpoint.hostPort(host: ipv6 ? .ipv6(.loopback) : .ipv4(.loopback), port: .any)
         let tcp = NWParameters.tcp
@@ -227,7 +252,10 @@ final class DiagnosticsTests: XCTestCase {
         ready.expectedFulfillmentCount = 2
         let commands = expectation(description: "CONNECT and ASSOCIATE received")
         commands.expectedFulfillmentCount = 2
-        let resolver = Data([192, 0, 2, 53, 0, 53])
+        let resolver = ipv6DNS
+            ? Data([4, 0x20, 0x01, 0x0d, 0xb8]) + Data(count: 11) + Data([0x53, 0, 53])
+            : Data([1, 192, 0, 2, 53, 0, 53])
+        let envelope = Data([0, 0, 0]) + resolver
         for listener in [control, relay] {
             listener.stateUpdateHandler = { state in
                 if case .ready = state { ready.fulfill() }
@@ -239,15 +267,17 @@ final class DiagnosticsTests: XCTestCase {
             connection.start(queue: queue)
             connection.receiveMessage { data, _, _, error in
                 XCTAssertNil(error)
-                guard let data, data.count == 27 else { return XCTFail("Invalid DNS datagram") }
-                XCTAssertEqual(data.prefix(10), Data([0, 0, 0, 1]) + resolver)
+                guard let data, data.count == envelope.count + 17 else { return XCTFail("Invalid DNS datagram") }
+                XCTAssertEqual(data.prefix(envelope.count), envelope)
                 XCTAssertEqual(data.suffix(15), Data([1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 1]))
                 var response = data
-                response[12] = 0x81
-                response[13] = mode == .servfail ? 0x82 : 0x80
-                response[17] = mode == .wrongAnswerCount ? 2 : 1
-                if mode == .wrongID { response[10] ^= 1 }
-                if mode == .wrongResolver { response[7] = 54 }
+                response[envelope.count + 2] = 0x81
+                response[envelope.count + 3] = mode == .servfail ? 0x82 : 0x80
+                response[envelope.count + 7] = mode == .wrongAnswerCount ? 2 : 1
+                if mode == .wrongID { response[envelope.count] ^= 1 }
+                if mode == .wrongResolver { response[envelope.count - 3] ^= 1 }
+                if mode == .wrongPort { response[envelope.count - 1] ^= 1 }
+                if mode == .wrongFamily { response[3] = 1 }
                 if mode != .truncatedAnswer {
                     // MNAME starts at DNS offset 29. RNAME may refer to that prior name.
                     let names: [UInt8]
@@ -276,24 +306,19 @@ final class DiagnosticsTests: XCTestCase {
                 connection.send(content: Data([5, 0]), completion: .contentProcessed { error in
                     XCTAssertNil(error)
                 })
-                connection.receive(minimumIncompleteLength: 10, maximumLength: 10) { request, _, _, _ in
-                    guard let request, request.count == 10, let port = relay.port?.rawValue else {
+                connection.receive(minimumIncompleteLength: 3, maximumLength: 3) { request, _, _, _ in
+                    guard let request, request.count == 3, let port = relay.port?.rawValue else {
                         return XCTFail("Missing SOCKS request or relay")
                     }
+                    let destination: Data
                     let reply: Data
                     if request[1] == 1 {
-                        XCTAssertEqual(request, Data([5, 1, 0, 1]) + resolver)
+                        XCTAssertEqual(request, Data([5, 1, 0]))
+                        destination = resolver
                         reply = Data([5, mode == .tcpRefused ? 5 : 0, 0, 1, 0, 0, 0, 0, 0, 0])
                     } else {
-                        if ipv6 {
-                            XCTAssertEqual(request, Data([5, 3, 0, 4]) + Data(count: 6))
-                            connection.receive(minimumIncompleteLength: 12, maximumLength: 12) { bytes, _, _, _ in
-                                XCTAssertEqual(bytes, Data(count: 12))
-                                commands.fulfill()
-                            }
-                        } else {
-                            XCTAssertEqual(request, Data([5, 3, 0, 1, 0, 0, 0, 0, 0, 0]))
-                        }
+                        XCTAssertEqual(request, Data([5, 3, 0]))
+                        destination = ipv6 ? Data([4]) + Data(count: 18) : Data([1]) + Data(count: 6)
                         var address = mode == .otherRelay ? Data([1, 127, 0, 0, 2]) : Data([1, 0, 0, 0, 0])
                         if ipv6 {
                             address = Data([4]) + Data(count: 15) + Data([mode == .otherRelay ? 2 : 1])
@@ -307,16 +332,20 @@ final class DiagnosticsTests: XCTestCase {
                         if mode == .unexpectedControl { association.append(1) }
                         reply = association
                     }
-                    if !ipv6 || request[1] == 1 { commands.fulfill() }
-                    connection.send(content: reply, completion: .contentProcessed { _ in
-                        if request[1] == 3 && mode == .closedControl {
-                            connection.cancel()
-                            return
-                        }
-                        connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { _, _, _, _ in
-                            connection.cancel()
-                        }
-                    })
+                    connection.receive(minimumIncompleteLength: destination.count,
+                                       maximumLength: destination.count) { bytes, _, _, _ in
+                        XCTAssertEqual(bytes, destination)
+                        commands.fulfill()
+                        connection.send(content: reply, completion: .contentProcessed { _ in
+                            if request[1] == 3 && mode == .closedControl {
+                                connection.cancel()
+                                return
+                            }
+                            connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { _, _, _, _ in
+                                connection.cancel()
+                            }
+                        })
+                    }
                 }
             }
         }
@@ -325,7 +354,7 @@ final class DiagnosticsTests: XCTestCase {
         await fulfillment(of: [ready], timeout: 5)
         let port = try XCTUnwrap(control.port)
         let check = await ServerCheck.run(server: ipv6 ? "::1" : "127.0.0.1", port: Int(port.rawValue),
-                                         dns: "192.0.2.53", includeDNS: true)
+                                         dns: ipv6DNS ? "2001:DB8:0:0::53" : "192.0.2.53", includeDNS: true)
         await fulfillment(of: [commands], timeout: 5)
         return try XCTUnwrap(check)
     }

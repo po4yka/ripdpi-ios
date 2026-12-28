@@ -81,6 +81,14 @@ actor ServerResolution {
         return choices.map { Route(address: $0, prefixLength: $0.contains(":") ? 128 : 32, request: current) }
     }
 
+    static func canonicalDNS(_ value: String) -> String? {
+        TunnelConfiguration.canonicalDNS(value)
+    }
+
+    static func conflicts(server: String, dns: String) -> Bool {
+        TunnelConfiguration.conflicts(server: server, dns: dns)
+    }
+
     static func canonicalIPv6(_ value: String, dns: String? = nil) -> String? {
         TunnelConfiguration.canonicalIPv6(value, dns: dns)
     }
@@ -110,22 +118,8 @@ actor ServerResolution {
     // Compare binary addresses, including IPv4 targets under the well-known NAT64 prefix.
     // Keep the original synthesized address for the actual host route.
     private static func addressKey(_ value: String) -> Data? {
-        guard isLiteral(value) else { return nil }
-        if let ip = IPv4Address(value) { return ipv4Key(ip) }
-        guard let ip = IPv6Address(value), !ip.isAny, !ip.isLoopback, !ip.isLinkLocal, !ip.isMulticast,
-              !ip.isIPv4Mapped, !ip.isIPv4Compatabile, !ip.is6to4,
-              !ip.rawValue.starts(with: [0xfd, 0x77, 0, 0, 0, 0, 0, 0]) else { return nil }
-        if ip.rawValue.starts(with: [0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0]) {
-            guard let embedded = IPv4Address(Data(ip.rawValue.suffix(4))) else { return nil }
-            return ipv4Key(embedded)
-        }
-        return ip.rawValue
-    }
-
-    private static func ipv4Key(_ ip: IPv4Address) -> Data? {
-        guard let first = ip.rawValue.first, (1..<224).contains(first), first != 127,
-              !ip.isLinkLocal, !ip.rawValue.starts(with: [10, 77, 0]) else { return nil }
-        return ip.rawValue
+        guard canonicalDNS(value) != nil, !value.hasPrefix("10.77.0.") else { return nil }
+        return TunnelConfiguration.addressKey(value)
     }
 
     // Use Darwin for CNAME traversal, network-specific DNS64 synthesis and address ordering.

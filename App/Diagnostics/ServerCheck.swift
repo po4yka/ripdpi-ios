@@ -24,21 +24,22 @@ struct ServerCheck: Equatable, Sendable {
         guard !Task.isCancelled else { return nil }
         guard let number = UInt16(exactly: port), number != 0, let endpoint = NWEndpoint.Port(rawValue: number)
         else { return ServerCheck(.unavailable) }
-        let resolver = dns.flatMap { IPv4Address($0) }
+        let resolver = dns.flatMap(ServerResolution.canonicalDNS)
         guard dns == nil || resolver != nil else { return ServerCheck(.unavailable) }
         let address: String
         if let host = ServerResolution.canonicalHostname(server) {
             do {
-                let choices = try await ServerResolution().routes(server: host + ".", dns: dns)
-                address = try await TunnelConfiguration.preferredAddress(choices.map(\.address), port: number, dns: dns)
+                let choices = try await ServerResolution().routes(server: host + ".", dns: resolver)
+                address = try await TunnelConfiguration.preferredAddress(choices.map(\.address), port: number, dns: resolver)
             } catch { return Task.isCancelled ? nil : ServerCheck(.unavailable) }
         } else { address = server }
         guard !Task.isCancelled else { return nil }
+        if let resolver, ServerResolution.conflicts(server: address, dns: resolver) { return ServerCheck(.unavailable) }
         let ip: NWEndpoint.Host
-        if let v4 = IPv4Address(address), v4 != resolver {
+        if let v4 = IPv4Address(address) {
             ip = .ipv4(v4)
         } else if let v6 = IPv6Address(address),
-                  address == "::1" || ServerResolution.canonicalIPv6(address, dns: dns) != nil {
+                  address == "::1" || ServerResolution.canonicalIPv6(address, dns: resolver) != nil {
             ip = .ipv6(v6)
         } else { return ServerCheck(.unavailable) }
 
@@ -52,8 +53,9 @@ struct ServerCheck: Equatable, Sendable {
         let ms = Int(elapsed.seconds * 1_000 + elapsed.attoseconds / 1_000_000_000_000_000)
         var result = ServerCheck(greeting, milliseconds: greeting == .accepted || greeting == .rejected ? ms : nil)
         guard greeting == .accepted, includeDNS, let resolver else { return result }
+        guard let destination = SOCKSProbe.dnsDestination(resolver) else { return ServerCheck(.unavailable) }
 
-        result.connect = await probe.check(control) { try await probe.connect(control, to: resolver) }
+        result.connect = await probe.check(control) { try await probe.connect(control, to: destination) }
         control.cancel()
         guard !Task.isCancelled else { return nil }
 
@@ -71,7 +73,7 @@ struct ServerCheck: Equatable, Sendable {
             datagrams.start(queue: .global(qos: .userInitiated))
             defer { datagrams.cancel() }
             result.dns = await probe.check(datagrams, watching: association) {
-                try await probe.query(datagrams, resolver: resolver)
+                try await probe.query(datagrams, destination: destination)
             }
         } catch {
             result.associate = error as? Outcome ?? .unavailable
