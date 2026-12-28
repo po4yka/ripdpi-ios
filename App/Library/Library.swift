@@ -1,5 +1,4 @@
 import Foundation
-import Network
 import NetworkExtension
 import Observation
 import RipdpiConfiguration
@@ -71,10 +70,7 @@ struct Profile: Identifiable, Codable, Equatable {
     }
 
     static func validDNS(_ dns: String) -> Bool {
-        guard let address = IPv4Address(dns), let first = address.rawValue.first,
-              (1..<224).contains(first), first != 127, dns != "10.77.0.1",
-              !dns.hasPrefix("169.254.") else { return false }
-        return address.rawValue.map { String($0) }.joined(separator: ".") == dns
+        ServerResolution.canonicalDNS(dns) == dns
     }
 
     func validatedProtocol() throws -> NETunnelProviderProtocol {
@@ -453,7 +449,7 @@ final class Library {
     }
 
     func previewSubscription(name: String, url: String, dns: String) async throws -> SubscriptionPreview {
-        guard Profile.validDNS(dns) else { throw LibraryError.profile }
+        guard let dns = ServerResolution.canonicalDNS(dns) else { throw LibraryError.profile }
         let url = try SubscriptionFeed.address(url)
         guard !subscriptions.contains(where: { $0.url == url }) else { throw LibraryError.duplicate }
         let source = Subscription(id: UUID(), name: try libraryName(name), updatedAt: now(), url: url, dns: dns)

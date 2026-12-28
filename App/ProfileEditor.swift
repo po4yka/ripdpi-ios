@@ -259,8 +259,9 @@ struct ProfileEditor: View {
             } else if let address = try? SubscriptionFeed.address(url) {
                 LabeledContent("Source", value: ProfileImport.displayHost(address)).privacySensitive()
             }
-            TextField("DNS IPv4 address", text: $dns)
-                .keyboardType(.numbersAndPunctuation).accessibilityIdentifier("dns")
+            TextField("DNS server address", text: $dns)
+                .keyboardType(.URL).textInputAutocapitalization(.never)
+                .autocorrectionDisabled().accessibilityIdentifier("dns")
         } footer: {
             if case .manual = editor {
                 VStack(alignment: .leading, spacing: 6) {
@@ -351,7 +352,7 @@ struct ProfileEditor: View {
     }
 
     private func prepareRequest(_ address: URL, dns: String) throws {
-        guard Profile.validDNS(dns) else { throw LibraryError.profile }
+        guard let dns = ServerResolution.canonicalDNS(dns) else { throw ProfileImportError.invalidDNS }
         request = .add(try libraryName(name), address, dns)
     }
 

@@ -16,7 +16,7 @@ enum ProfileImportError: String, LocalizedError {
         case .hostname, .invalidAddress: String(localized: "Enter a valid server name or IP address.")
         case .ipv6: String(localized: "Enter a valid IPv6 server address. Use brackets in links.")
         case .missingTLSName: String(localized: "Specify a TLS server name in the Trojan link for an IPv6 address.")
-        case .invalidDNS: String(localized: "Enter a valid IPv4 DNS address that differs from the server address.")
+        case .invalidDNS: String(localized: "Enter a valid IPv4 or IPv6 DNS address that differs from the server address.")
         case .invalidPort: String(localized: "Enter a port from 1 to 65535.")
         case .duplicateEndpoint: String(localized: "The import contains the same server and port more than once.")
         }
@@ -69,8 +69,7 @@ extension Profile {
         if transport == .trojan && secretReference == nil { return .unsupportedField }
         if transport == .socks5 && secretReference != nil { return .credentials }
         if let issue = ProfileImport.endpointError(server, port) { return issue }
-        if !Self.validDNS(dns) || server == dns { return .invalidDNS }
-        if server.contains(":"), ServerResolution.canonicalIPv6(server, dns: dns) == nil { return .invalidDNS }
+        if !Self.validDNS(dns) || ServerResolution.conflicts(server: server, dns: dns) { return .invalidDNS }
         return nil
     }
 
@@ -127,6 +126,7 @@ enum ProfileImport {
         var profile = profile
         profile.name = try libraryName(profile.name)
         profile.server = canonicalServer(profile.server)
+        profile.dns = ServerResolution.canonicalDNS(profile.dns) ?? profile.dns
         if let issue = profile.importIssue { throw issue }
         _ = try profile.validatedProtocol()
         return profile
@@ -155,6 +155,7 @@ enum ProfileImport {
     }
 
     private static func collect(_ content: String, dns: String, source: UUID?, previous: [Profile]) throws -> ProfileBatch {
+        let dns = ServerResolution.canonicalDNS(dns) ?? dns
         var prior = [String: Profile]()
         for profile in previous where profile.subscriptionID == source { prior[profile.endpoint] = profile }
         var seen = Set<String>()

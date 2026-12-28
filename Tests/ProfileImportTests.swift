@@ -140,6 +140,24 @@ final class ProfileImportTests: XCTestCase {
         }
     }
 
+    func testIPv6ResolverIdentityAcrossManualImportAndSubscriptionRefresh() throws {
+        let raw = "2001:0DB8:0000:0000:0000:0000:0000:0053"
+        let expected = "2001:db8::53"
+        let manual = try ProfileImport.validate(Profile(name: "Manual", server: "relay.example", port: 1080, dns: raw))
+        XCTAssertEqual(manual.dns, expected)
+        let outbound = #"{"outbounds":[{"type":"socks","server":"192.0.2.9","server_port":1080}]}"#
+        XCTAssertEqual(try parse(outbound, resolver: raw).first?.dns, expected)
+        let source = UUID()
+        let links = Data((link + "\nsocks5://[2001:db8::5]:1080").utf8)
+        let initial = try ProfileImport.batch(links, dns: raw, source: source).profiles
+        XCTAssertEqual(initial.map(\.dns), [expected, expected])
+        let same = try ProfileImport.batch(links, dns: "2001:DB8::53", source: source, previous: initial).profiles
+        XCTAssertEqual(same, initial)
+        let changed = try ProfileImport.batch(links, dns: dns, source: source, previous: same).profiles
+        XCTAssertEqual(changed.map(\.id), initial.map(\.id))
+        XCTAssertEqual(changed.map(\.revision), initial.map { $0.revision + 1 })
+    }
+
     func testIPv6RejectsAmbiguousLinksUnsafeAddressesAndResolverCollisions() {
         for endpoint in ["2001:db8::5:1080", "[2001:db8::5]1080", "[2001:db8::5]:1080:10",
                          "[2001:db8::5]:01080", "[2001:db8::5]:65536", "[2001:db8::5]:0",
@@ -153,8 +171,9 @@ final class ProfileImportTests: XCTestCase {
             XCTAssertThrowsError(try ProfileImport.validate(profile), address)
             XCTAssertThrowsError(try parse("socks5://[\(address)]:1080"), address)
         }
-        for (server, resolver) in [("64:ff9b::c000:235", dns), ("2001:db8::5", "2001:db8::53")] {
-            XCTAssertThrowsError(try parse("socks5://[\(server)]:1080", resolver: resolver)) {
+        for (server, resolver) in [("[64:ff9b::c000:235]", dns), ("192.0.2.53", "64:ff9b::c000:235"),
+                                   ("[2001:db8::5]", "2001:0DB8:0:0::5")] {
+            XCTAssertThrowsError(try parse("socks5://\(server):1080", resolver: resolver)) {
                 XCTAssertEqual($0 as? ProfileImportError, .invalidDNS)
             }
         }

@@ -177,7 +177,8 @@ final class LibraryTests: XCTestCase {
             return Data()
         }
         try await library.load()
-        for invalid in ["", "127.0.0.1", "example.org", "10.77.0.1", "169.254.1.1"] {
+        for invalid in ["", "127.0.0.1", "example.org", "10.77.0.1", "169.254.1.1", "::", "::1", "ff02::1",
+                        "fe80::1", "fd77::1", "::ffff:192.0.2.53", "2001:db8::53%en0", "[2001:db8::53]"] {
             do {
                 try await library.addSubscription(name: "Home", url: address, dns: invalid)
                 XCTFail("Invalid resolver accepted")
@@ -294,6 +295,28 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.nextAutoRefresh, writer.nextAutoRefresh)
     }
 
+    func testSavedManualResolverMustBeCanonical() throws {
+        var profile = Profile(name: "Local", server: "relay.example", port: 1080, dns: "2001:db8::53")
+        func load(_ profile: Profile) throws -> LibrarySnapshot {
+            try LibrarySnapshot.decode(JSONEncoder().encode(LibrarySnapshot(profiles: [profile])))
+        }
+        XCTAssertEqual(try load(profile).profiles, [profile])
+        profile.dns = "2001:0DB8::53"
+        XCTAssertThrowsError(try load(profile))
+    }
+
+    @MainActor func testSavedDNSMustBeCanonicalForSubscriptionAndProfiles() async throws {
+        let library = Library(store: store) { [feed] _ in Data(feed.utf8) }
+        try await library.load()
+        try await library.addSubscription(name: "Set", url: address, dns: "2001:DB8:0:0::53")
+        let snapshot = try await store.read().0
+        let encoded = try JSONEncoder().encode(snapshot)
+        let json = String(decoding: encoded, as: UTF8.self)
+        XCTAssertTrue(json.contains("2001:db8::53"))
+        let invalid = json.replacingOccurrences(of: "2001:db8::53", with: "2001:0DB8::53")
+        XCTAssertThrowsError(try LibrarySnapshot.decode(Data(invalid.utf8)))
+    }
+
     @MainActor func testInvalidAutomaticRefreshConsentNeverAuthorizesARequest() async throws {
         let library = Library(store: store) { [feed] _ in Data(feed.utf8) }
         try await library.load()
@@ -318,9 +341,10 @@ final class LibraryTests: XCTestCase {
             return Data(feed.utf8)
         }
         try await library.ensureLoaded()
-        try await library.addSubscription(name: "First", url: address, dns: dns)
+        try await library.addSubscription(name: "First", url: address, dns: "2001:0DB8::53")
         try await library.addSubscription(name: "Second", url: "https://example.org/other", dns: dns)
         let source = try XCTUnwrap(library.subscriptions.first)
+        XCTAssertEqual(library.selected?.dns, "2001:db8::53")
         let selected = try XCTUnwrap(library.selected)
         XCTAssertFalse(source.autoRefresh)
         XCTAssertNil(library.nextAutoRefresh)
@@ -331,6 +355,7 @@ final class LibraryTests: XCTestCase {
         }
         try await next.ensureLoaded()
         XCTAssertEqual(next.subscriptions.map(\.autoRefresh), [true, false])
+        XCTAssertEqual(next.profiles.map(\.dns), ["2001:db8::53", "2001:db8::53", dns, dns])
         XCTAssertEqual(next.nextAutoRefresh, time.addingTimeInterval(86_400))
         let tunnel = TunnelController { [] }
         time.addTimeInterval(86_399)
@@ -341,6 +366,8 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(success)
         XCTAssertEqual(next.selectedID, selected.id)
         XCTAssertEqual(next.selected?.name, "Renamed")
+        XCTAssertEqual(next.selected?.dns, "2001:db8::53")
+        XCTAssertEqual(next.selected?.revision, selected.revision)
         XCTAssertEqual(next.subscriptions.first?.updatedAt, time)
         XCTAssertEqual(next.profiles.count, 3)
         await next.refreshDueSubscriptions(tunnel: tunnel)

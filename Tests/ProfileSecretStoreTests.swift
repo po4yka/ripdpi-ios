@@ -192,6 +192,22 @@ final class ProfileSecretStoreTests: XCTestCase {
         }
     }
 
+    func testSecretIsBoundToOneCanonicalIPv6Resolver() async throws {
+        var value = profile
+        value.dns = "2001:db8::53"
+        var linked = try await store.store(secret, for: value)
+        let data = try store.binding(for: linked).encoded()
+        let binding = try ProfileSecretReader.Binding.decode(data)
+        XCTAssertEqual(binding.dns, value.dns)
+        XCTAssertTrue(try reader.read(binding) == secret)
+        linked.dns = "2001:db8::54"
+        XCTAssertThrowsError(try reader.read(store.binding(for: linked)))
+        for dns in ["2001:DB8::53", "fd77::2", "64:ff9b::c000:201"] {
+            linked.dns = dns
+            XCTAssertThrowsError(try store.binding(for: linked).encoded())
+        }
+    }
+
     func testIPv6BindingRequiresCanonicalAddressDistinctFromDNS() throws {
         func encode(_ server: String) throws -> Data {
             try ProfileSecretReader.Binding(reference: UUID(), profileID: UUID(), revision: 1, server: server,
@@ -255,6 +271,7 @@ extension ProfileSecretStoreTests {
         try await library.load()
         var profile = self.profile
         profile.server = "relay.example"
+        profile.dns = "2001:db8::53"
         let credentials = TrojanSecret(serverName: "lab.example", password: UUID().uuidString)
         try await library.saveTrojan(profile, secret: credentials, credentials: store)
         let saved = try XCTUnwrap(library.selected)
@@ -267,6 +284,7 @@ extension ProfileSecretStoreTests {
         XCTAssertTrue(installed.matches(saved))
         XCTAssertEqual(installed.server, "relay.example")
         XCTAssertEqual(binding.server, "relay.example")
+        XCTAssertEqual(binding.dns, "2001:db8::53")
         var changedHost = saved
         changedHost.server = "other.example"
         XCTAssertFalse(installed.matches(changedHost))

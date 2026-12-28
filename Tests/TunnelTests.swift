@@ -261,6 +261,20 @@ final class TunnelTests: XCTestCase {
         XCTAssertEqual(samples.sessionID, restarted)
     }
 
+    func testInstalledIPv6ResolverMustMatchTheCanonicalProfile() throws {
+        var saved = profile
+        saved.dns = "2001:db8::53"
+        let config = try InstalledTunnel.configuration(for: saved, disconnectOnSleep: true)
+        let installed = try XCTUnwrap(InstalledTunnel(config))
+        XCTAssertTrue(installed.matches(saved))
+        XCTAssertFalse(installed.matches(profile))
+        config.providerConfiguration?["dns"] = "2001:0DB8::53"
+        XCTAssertNil(InstalledTunnel(config))
+        config.providerConfiguration?["dns"] = saved.dns
+        config.serverAddress = saved.dns
+        XCTAssertNil(InstalledTunnel(config))
+    }
+
     func testInvalidDNSCannotReplaceAnInstalledProfile() throws {
         var invalid = profile
         invalid.dns = invalid.server

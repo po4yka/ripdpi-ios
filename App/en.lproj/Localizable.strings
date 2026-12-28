@@ -55,7 +55,7 @@
 "Counters measure transfers between iOS and the local engine." = "Counters measure transfers between iOS and the local engine.";
 "Current tunnel failures" = "Current tunnel failures";
 "DNS" = "DNS";
-"DNS IPv4 address" = "DNS IPv4 address";
+"DNS server address" = "DNS server address";
 "DNS failures" = "DNS failures";
 "DNS over UDP" = "DNS over UDP";
 "DNS query refused (REFUSED)" = "DNS query refused (REFUSED)";
@@ -85,7 +85,7 @@
 "Enter a name of up to 80 characters." = "Enter a name of up to 80 characters.";
 "Enter a port from 1 to 65535." = "Enter a port from 1 to 65535.";
 "Enter a valid HTTPS URL and 1 to 4096 bytes of expected text." = "Enter a valid HTTPS URL and 1 to 4096 bytes of expected text.";
-"Enter a valid IPv4 DNS address that differs from the server address." = "Enter a valid IPv4 DNS address that differs from the server address.";
+"Enter a valid IPv4 or IPv6 DNS address that differs from the server address." = "Enter a valid IPv4 or IPv6 DNS address that differs from the server address.";
 "Enter a valid IPv6 server address. Use brackets in links." = "Enter a valid IPv6 server address. Use brackets in links.";
 "Enter a valid server name or IP address." = "Enter a valid server name or IP address.";
 "Enter an HTTPS URL without credentials or a fragment." = "Enter an HTTPS URL without credentials or a fragment.";
@@ -97,7 +97,7 @@
 "HTTPS URL without query parameters" = "HTTPS URL without query parameters";
 "HTTPS subscription URL" = "HTTPS subscription URL";
 "Handshake time" = "Handshake time";
-"IPv4 address" = "IPv4 address";
+"IPv4 or IPv6 address" = "IPv4 or IPv6 address";
 "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh." = "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh.";
 "Import profiles" = "Import profiles";
 "In use" = "In use";

@@ -55,7 +55,7 @@
 "Counters measure transfers between iOS and the local engine." = "Счётчики показывают объём данных между iOS и локальным движком.";
 "Current tunnel failures" = "Сбои текущего туннеля";
 "DNS" = "DNS";
-"DNS IPv4 address" = "IPv4-адрес DNS";
+"DNS server address" = "Адрес DNS-сервера";
 "DNS failures" = "Сбои DNS";
 "DNS over UDP" = "DNS через UDP";
 "DNS query refused (REFUSED)" = "DNS-сервер отклонил запрос (REFUSED)";
@@ -85,7 +85,7 @@
 "Enter a name of up to 80 characters." = "Введите название длиной до 80 символов.";
 "Enter a port from 1 to 65535." = "Введите порт от 1 до 65535.";
 "Enter a valid HTTPS URL and 1 to 4096 bytes of expected text." = "Укажите корректный HTTPS-адрес и ожидаемый текст от 1 до 4096 байт.";
-"Enter a valid IPv4 DNS address that differs from the server address." = "Введите корректный IPv4-адрес DNS, отличный от адреса сервера.";
+"Enter a valid IPv4 or IPv6 DNS address that differs from the server address." = "Введите корректный IPv4- или IPv6-адрес DNS, отличный от адреса сервера.";
 "Enter a valid IPv6 server address. Use brackets in links." = "Введите корректный IPv6-адрес сервера. В ссылках заключайте адрес в квадратные скобки.";
 "Enter a valid server name or IP address." = "Введите корректное доменное имя или IP-адрес сервера.";
 "Enter an HTTPS URL without credentials or a fragment." = "Введите HTTPS-ссылку без логина, пароля и фрагмента после #.";
@@ -97,7 +97,7 @@
 "HTTPS URL without query parameters" = "HTTPS-адрес без параметров запроса";
 "HTTPS subscription URL" = "HTTPS-ссылка подписки";
 "Handshake time" = "Время согласования";
-"IPv4 address" = "IPv4-адрес";
+"IPv4 or IPv6 address" = "IPv4- или IPv6-адрес";
 "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh." = "Поддерживаются ссылки SOCKS5, списки Base64 и серверы SOCKS из sing-box. Приложение обращается по ссылке только при импорте и обновлении.";
 "Import profiles" = "Импорт профилей";
 "In use" = "Используется";

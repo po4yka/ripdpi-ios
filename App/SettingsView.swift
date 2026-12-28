@@ -24,15 +24,21 @@ struct SettingsView: View {
             }
             Section {
                 LabeledContent("Default DNS") {
-                    TextField("IPv4 address", text: $dns)
+                    TextField("IPv4 or IPv6 address", text: $dns)
                         .autocorrectionDisabled()
-                        .keyboardType(.numbersAndPunctuation)
+                        .keyboardType(.URL).textInputAutocapitalization(.never)
                         .multilineTextAlignment(.trailing)
                         .accessibilityIdentifier("defaultDNS")
                 }
                 if dns != defaultDNS {
-                    Button("Save DNS") { defaultDNS = dns }
-                        .disabled(!dns.isEmpty && !Profile.validDNS(dns))
+                    let input = dns.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let value = input.isEmpty ? "" : ServerResolution.canonicalDNS(input)
+                    Button("Save DNS") {
+                        guard let value else { return }
+                        defaultDNS = value
+                        dns = value
+                    }
+                    .disabled(value == nil)
                 }
             } footer: {
                 Text("Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile.")

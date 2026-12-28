@@ -4,7 +4,7 @@ import XCTest
 @testable import RIPDPI
 
 final class ProfileSwitchTests: XCTestCase {
-    private let a = Profile(name: "First", server: "192.0.2.1", port: 1080, dns: "192.0.2.53")
+    private let a = Profile(name: "First", server: "192.0.2.1", port: 1080, dns: "2001:db8::53")
     private let b = Profile(name: "Second", server: "192.0.2.2", port: 1080, dns: "192.0.2.54")
     private let journal = ProfileSwitch.Journal(directory: URL.temporaryDirectory.appending(path: UUID().uuidString))
 
