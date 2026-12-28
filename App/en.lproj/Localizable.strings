@@ -6,6 +6,7 @@
 "Add profile" = "Add profile";
 "Add subscription" = "Add subscription";
 "After saving" = "After saving";
+"Allow DNS outside the VPN" = "Allow DNS outside the VPN";
 "Another profile uses this server and port." = "Another profile uses this server and port.";
 "Appearance" = "Appearance";
 "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile." = "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile.";
@@ -61,6 +62,8 @@
 "DNS over UDP" = "DNS over UDP";
 "DNS query refused (REFUSED)" = "DNS query refused (REFUSED)";
 "DNS server failure (SERVFAIL)" = "DNS server failure (SERVFAIL)";
+"DNS server name" = "DNS server name";
+"DNS transport" = "DNS transport";
 "Dark" = "Dark";
 "DNS switches" = "DNS switches";
 "Default DNS" = "Default DNS";
@@ -68,6 +71,8 @@
 "Delete from this iPhone?" = "Delete from this iPhone?";
 "Delete subscription" = "Delete subscription";
 "Diagnostics" = "Diagnostics";
+"Direct" = "Direct";
+"Direct DNS for Trojan only" = "Direct DNS for Trojan only";
 "Disconnect" = "Disconnect";
 "Disconnect and remove the VPN configuration before you reset the library." = "Disconnect and remove the VPN configuration before you reset the library.";
 "Disconnect before changing the VPN configuration." = "Disconnect before changing the VPN configuration.";
@@ -75,6 +80,8 @@
 "Disconnect on sleep" = "Disconnect on sleep";
 "Disconnected" = "Disconnected";
 "Disconnecting" = "Disconnecting";
+"DoH and DoT use the SOCKS5 proxy. DoQ and encrypted DNS for Trojan connect outside the VPN. With direct DNS, the resolver sees your network IP address and the names you request." = "DoH and DoT use the SOCKS5 proxy. DoQ and encrypted DNS for Trojan connect outside the VPN. With direct DNS, the resolver sees your network IP address and the names you request.";
+"DoH and DoT use the proxy for SOCKS5 and a direct connection for Trojan. Choose the matching DNS route or import the transports separately." = "DoH and DoT use the proxy for SOCKS5 and a direct connection for Trojan. Choose the matching DNS route or import the transports separately.";
 "Download" = "Download";
 "Download the test file?" = "Download the test file?";
 "Duplicate endpoint" = "Duplicate endpoint";
@@ -82,6 +89,9 @@
 "Edit input" = "Edit input";
 "Edit profile" = "Edit profile";
 "Enable daily refresh" = "Enable daily refresh";
+"Encrypted DNS connects outside the VPN. The resolver sees your network IP address." = "Encrypted DNS connects outside the VPN. The resolver sees your network IP address.";
+"Encrypted DNS is available in the tunnel. This check tests only the proxy connection." = "Encrypted DNS is available in the tunnel. This check tests only the proxy connection.";
+"Encrypted DNS uses the SOCKS5 proxy." = "Encrypted DNS uses the SOCKS5 proxy.";
 "Engine revision" = "Engine revision";
 "Engine stop failures" = "Engine stop failures";
 "Enter a name of up to 80 characters." = "Enter a name of up to 80 characters.";
@@ -92,6 +102,8 @@
 "Enter a valid server name or IP address." = "Enter a valid server name or IP address.";
 "Enter an HTTPS URL without credentials or a fragment." = "Enter an HTTPS URL without credentials or a fragment.";
 "Enter one DNS name in ASCII or an IP address without a port." = "Enter one DNS name in ASCII or an IP address without a port.";
+"Enter the DNS server name from its TLS certificate. Omit the scheme, port and path." = "Enter the DNS server name from its TLS certificate. Omit the scheme, port and path.";
+"Enter up to three IP addresses of the same resolver, separated by commas." = "Enter up to three IP addresses of the same resolver, separated by commas.";
 "Enter up to three IPv4 or IPv6 addresses, separated by commas. The VPN switches to the next DNS server if the current one fails." = "Enter up to three IPv4 or IPv6 addresses, separated by commas. The VPN switches to the next DNS server if the current one fails.";
 "Ethernet" = "Ethernet";
 "Expected text" = "Expected text";
@@ -100,7 +112,6 @@
 "HTTPS URL without query parameters" = "HTTPS URL without query parameters";
 "HTTPS subscription URL" = "HTTPS subscription URL";
 "Handshake time" = "Handshake time";
-"IPv4 or IPv6 addresses" = "IPv4 or IPv6 addresses";
 "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh." = "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh.";
 "Import profiles" = "Import profiles";
 "In use" = "In use";
@@ -149,6 +160,7 @@
 "Paste one text item with a link or a list of profiles." = "Paste one text item with a link or a list of profiles.";
 "Path reconnects" = "Path reconnects";
 "Pending until the next connection" = "Pending until the next connection";
+"Plain DNS" = "Plain DNS";
 "Port" = "Port";
 "Previously" = "Previously";
 "Privacy policy" = "Privacy policy";
@@ -221,6 +233,7 @@
 "TLS server name or password changed." = "TLS server name or password changed.";
 "TLS server name" = "TLS server name";
 "The DNS check tries resolvers in order until one returns a usable UDP answer. The results show the last attempt." = "The DNS check tries resolvers in order until one returns a usable UDP answer. The results show the last attempt.";
+"The DNS resolver will see your network IP address and the names you request." = "The DNS resolver will see your network IP address and the names you request.";
 "The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust." = "The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust.";
 "The VPN configuration changed. Select the profile again." = "The VPN configuration changed. Select the profile again.";
 "The VPN configuration is unavailable." = "The VPN configuration is unavailable.";
@@ -283,6 +296,8 @@
 "Use a test file with up to 4096 UTF-8 bytes. The text must match exactly, including line breaks. The app compares it locally." = "Use a test file with up to 4096 UTF-8 bytes. The text must match exactly, including line breaks. The app compares it locally.";
 "Use a valid list of supported SOCKS5 or Trojan profiles." = "Use a valid list of supported SOCKS5 or Trojan profiles.";
 "Use link" = "Use link";
+"Use the TLS name and IP addresses of one resolver. DoH uses /dns-query on port 443." = "Use the TLS name and IP addresses of one resolver. DoH uses /dns-query on port 443.";
+"Use the TLS name and IP addresses of one resolver. DoT and DoQ use port 853." = "Use the TLS name and IP addresses of one resolver. DoT and DoQ use port 853.";
 "VLESS over xHTTP is unavailable in this iOS version." = "VLESS over xHTTP is unavailable in this iOS version.";
 "VPN connections require a physical iPhone." = "VPN connections require a physical iPhone.";
 "VPN status does not confirm that the server can forward traffic." = "VPN status does not confirm that the server can forward traffic.";

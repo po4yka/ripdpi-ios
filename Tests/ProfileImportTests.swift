@@ -158,6 +158,59 @@ final class ProfileImportTests: XCTestCase {
         XCTAssertEqual(changed.map(\.revision), initial.map { $0.revision + 1 })
     }
 
+    func testEncryptedDNSFieldsAndImportKeepRouteAndAddressPriority() throws {
+        let addresses = "2001:db8::53,192.0.2.53"
+        let outbound = #"{"outbounds":[{"type":"socks","server":"192.0.2.9","server_port":1080}]}"#
+        for (endpoint, mode) in [("https://dns.example/dns-query", DNSInput.Mode.doh),
+                                 ("tls://dns.example", .dot), ("direct+quic://dns.example", .doq)] {
+            let expected = endpoint + "|" + addresses
+            var fields = DNSInput()
+            fields.mode = mode
+            fields.host = " DNS.EXAMPLE. "
+            fields.addresses = "2001:0DB8::53, 192.0.2.53"
+            let input = try fields.value(trojan: false)
+            let saved = try ProfileImport.validate(Profile(name: "East", server: "proxy.example", port: 1080, dns: input))
+            XCTAssertEqual(saved.dns, expected)
+            XCTAssertEqual(try DNSInput(saved.dns).value(), expected)
+            XCTAssertTrue(Profile.displayDNS(saved.dns).contains(mode.rawValue))
+            XCTAssertEqual(try parse(outbound, resolver: input).first?.dns, expected)
+            let batch = try ProfileImport.batch(Data(link.utf8), dns: input)
+            XCTAssertEqual(batch.profiles.first?.dns, expected)
+            XCTAssertEqual(ImportReview.batch(batch).requiresDirectDNSConsent, mode == .doq)
+            XCTAssertEqual(ImportReview.save(saved, replacing: nil).requiresDirectDNSConsent, mode == .doq)
+        }
+    }
+
+    func testDNSInputRejectsEmbeddedRoutesAndMixedTransportDowngrades() throws {
+        var fields = DNSInput()
+        fields.addresses = "direct+quic://dns.example|192.0.2.53"
+        XCTAssertThrowsError(try fields.value())
+        fields.addresses = dns
+        fields.mode = .doh
+        for host in ["", "https://dns.example", "dns.example/path", "dns.example:443", "user@dns.example",
+                     "dns.example?token=x", "192.0.2.53", "dns.example|192.0.2.1"] {
+            fields.host = host
+            XCTAssertThrowsError(try fields.value()) { XCTAssertEqual($0 as? ProfileImportError, .invalidDNSName) }
+        }
+        let trojan = "trojan://secret@relay.example:443"
+        let mixed = Data((link + "\n" + trojan).utf8)
+        for endpoint in ["https://dns.example/dns-query", "tls://dns.example"] {
+            let proxied = endpoint + "|" + dns
+            let direct = "direct+" + proxied
+            for value in [proxied, direct] {
+                XCTAssertThrowsError(try ProfileImport.batch(mixed, dns: value)) {
+                    XCTAssertEqual($0 as? ProfileImportError, .dnsRoute)
+                }
+            }
+            let batch = try ProfileImport.batch(Data(trojan.utf8), dns: direct)
+            XCTAssertTrue(ImportReview.batch(batch).requiresDirectDNSConsent)
+            XCTAssertEqual(try DNSInput(proxied).value(trojan: true), direct)
+            XCTAssertEqual(try DNSInput(direct).value(), direct)
+            XCTAssertEqual(try DNSInput(direct).value(trojan: false), proxied)
+        }
+        XCTAssertThrowsError(try parse(link, resolver: "tls://dns.example|192.0.2.53,64:ff9b::c000:20a"))
+    }
+
     func testResolverListPreservesPriorityAcrossManualEntryAndImport() throws {
         let input = "2001:DB8::53, 192.0.2.53 ,2001:db8::54"
         let expected = "2001:db8::53,192.0.2.53,2001:db8::54"

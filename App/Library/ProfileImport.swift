@@ -1,9 +1,10 @@
 import Foundation
 import Network
+import RipdpiConfiguration
 
 enum ProfileImportError: String, LocalizedError {
     case unsupportedProtocol, xhttp, shadowsocks2022, credentials, udpDisabled, unsupportedField
-    case hostname, ipv6, missingTLSName, invalidAddress, invalidPort, duplicateEndpoint, invalidDNS
+    case hostname, ipv6, missingTLSName, invalidAddress, invalidPort, duplicateEndpoint, invalidDNS, dnsRoute, invalidDNSName
 
     var errorDescription: String? {
         switch self {
@@ -17,6 +18,8 @@ enum ProfileImportError: String, LocalizedError {
         case .ipv6: String(localized: "Enter a valid IPv6 server address. Use brackets in links.")
         case .missingTLSName: String(localized: "Specify a TLS server name in the Trojan link for an IPv6 address.")
         case .invalidDNS: String(localized: "Enter one to three distinct DNS addresses. Separate them with commas and omit the proxy address.")
+        case .invalidDNSName: String(localized: "Enter the DNS server name from its TLS certificate. Omit the scheme, port and path.")
+        case .dnsRoute: String(localized: "DoH and DoT use the proxy for SOCKS5 and a direct connection for Trojan. Choose the matching DNS route or import the transports separately.")
         case .invalidPort: String(localized: "Enter a port from 1 to 65535.")
         case .duplicateEndpoint: String(localized: "The import contains the same server and port more than once.")
         }
@@ -70,6 +73,7 @@ extension Profile {
         if transport == .socks5 && secretReference != nil { return .credentials }
         if let issue = ProfileImport.endpointError(server, port) { return issue }
         if !Self.validDNS(dns) || ServerResolution.conflicts(server: server, dns: dns) { return .invalidDNS }
+        if !TunnelConfiguration.supportsDNS(dns, trojan: transport == .trojan) { return .dnsRoute }
         return nil
     }
 

@@ -40,7 +40,8 @@ struct ProfileEditor: View {
     @State private var serverName = ""
     @State private var password = ""
     #endif
-    @State private var dns = ""
+    @State private var dns = DNSInput()
+    @State private var allowDirectDNS = false
     @State private var url = ""
     @State private var input: Data?
     @State private var request: Request?
@@ -79,7 +80,17 @@ struct ProfileEditor: View {
     }
     #endif
 
+    private var manualTrojan: Bool? {
+        guard case .manual = editor else { return nil }
+        #if DEBUG
+        return trojan
+        #else
+        return false
+        #endif
+    }
+
     private var blocked: Bool {
+        if review?.requiresDirectDNSConsent == true && !allowDirectDNS { return true }
         #if DEBUG
         if trojan {
             return tlsName.isEmpty || password.isEmpty
@@ -97,6 +108,15 @@ struct ProfileEditor: View {
                 } else {
                     Form {
                         if let review {
+                            if review.requiresDirectDNSConsent {
+                                Section {
+                                    Toggle("Allow DNS outside the VPN", isOn: $allowDirectDNS)
+                                        .accessibilityIdentifier("allowDirectDNS")
+                                        .disabled(pending != nil)
+                                } footer: {
+                                    Text("The DNS resolver will see your network IP address and the names you request.")
+                                }
+                            }
                             preview(review).privacySensitive()
                         } else if let request {
                             Section {
@@ -117,11 +137,12 @@ struct ProfileEditor: View {
                         }
                         if pending == nil {
                             if canEdit {
-                                Button("Edit input") { review = nil; request = nil; error = nil }
+                                Button("Edit input") { review = nil; request = nil; error = nil; allowDirectDNS = false }
                             }
                             if case .intake = editor {
                                 Button("Choose another input") {
                                     input = nil; url = ""; name = ""; request = nil; review = nil; error = nil
+                                    allowDirectDNS = false
                                 }
                             }
                         }
@@ -148,13 +169,13 @@ struct ProfileEditor: View {
             .onAppear {
                 guard !initialized else { return }
                 initialized = true
-                dns = defaultDNS
+                dns = DNSInput(defaultDNS)
                 switch editor {
                 case .manual(let profile?):
                     name = profile.name
                     server = profile.server
                     port = String(profile.port)
-                    dns = profile.dns
+                    dns = DNSInput(profile.dns)
                 case .refresh(let source): request = .refresh(source)
                 case .intake(let data?): receive(data)
                 default: break
@@ -259,12 +280,10 @@ struct ProfileEditor: View {
             } else if let address = try? SubscriptionFeed.address(url) {
                 LabeledContent("Source", value: ProfileImport.displayHost(address)).privacySensitive()
             }
-            TextField("DNS server addresses", text: $dns)
-                .keyboardType(.asciiCapable).textInputAutocapitalization(.never)
-                .autocorrectionDisabled().accessibilityIdentifier("dns")
+            DNSFields(dns: $dns, trojan: manualTrojan)
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Enter up to three IPv4 or IPv6 addresses, separated by commas. The VPN switches to the next DNS server if the current one fails.")
+                DNSHelp(dns: dns, trojan: manualTrojan)
                 if case .manual = editor {
                     Text(manualHint)
                     #if DEBUG
@@ -320,7 +339,7 @@ struct ProfileEditor: View {
     }
 
     private func prepare() async throws {
-        let resolver = dns.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolver = try dns.value(trojan: manualTrojan)
         if case .manual(let old) = editor {
             guard old?.transport != .trojan else { throw LibraryError.managed }
             #if DEBUG
@@ -334,6 +353,12 @@ struct ProfileEditor: View {
             profile.server = server.trimmingCharacters(in: .whitespacesAndNewlines)
             profile.port = Int(port) ?? 0
             profile.dns = resolver
+            #if DEBUG
+            if trojan {
+                profile.transport = .trojan
+                profile.secretReference = UUID()
+            }
+            #endif
             review = .save(try ProfileImport.validate(profile), replacing: old)
         } else if let input, url.isEmpty {
             let parsed = try await Self.parse(input, dns: resolver)

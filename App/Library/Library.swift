@@ -37,6 +37,55 @@ func libraryName(_ input: String) throws -> String {
     return name
 }
 
+struct DNSInput: Equatable {
+    enum Mode: String, CaseIterable {
+        case plain, doh = "DoH", dot = "DoT", doq = "DoQ"
+
+        var scheme: String? {
+            switch self {
+            case .plain: nil
+            case .doh: "https"
+            case .dot: "tls"
+            case .doq: "quic"
+            }
+        }
+    }
+
+    var mode = Mode.plain
+    var host = ""
+    var addresses: String
+    var trojanOnly = false
+
+    init(_ value: String = "") {
+        addresses = value
+        guard let separator = value.firstIndex(of: "|"), ServerResolution.canonicalDNS(value) == value else { return }
+        let direct = value.hasPrefix("direct+")
+        let endpoint = value[..<separator].dropFirst(direct ? "direct+".count : 0)
+        guard let url = URL(string: String(endpoint)), let name = url.host,
+              let selected = Mode.allCases.first(where: { $0.scheme == url.scheme }) else { return }
+        mode = selected
+        trojanOnly = direct && mode != .doq
+        host = name
+        addresses = String(value[value.index(after: separator)...])
+    }
+
+    func direct(trojan: Bool? = nil) -> Bool {
+        mode == .doq || (mode != .plain && (trojan ?? trojanOnly))
+    }
+
+    func value(trojan: Bool? = nil) throws -> String {
+        let ips = addresses.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ips.contains("|") else { throw ProfileImportError.invalidDNS }
+        guard let scheme = mode.scheme else { return ips }
+        guard let name = ServerResolution.canonicalHostname(host.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            throw ProfileImportError.invalidDNSName
+        }
+        let prefix = direct(trojan: trojan) ? "direct+" : ""
+        let path = mode == .doh ? "/dns-query" : ""
+        return "\(prefix)\(scheme)://\(name)\(path)|\(ips)"
+    }
+}
+
 struct Profile: Identifiable, Codable, Equatable {
     enum Origin: String, Codable { case manual, imported, subscription }
     enum Transport: String, Codable { case socks5, trojan }
@@ -56,6 +105,7 @@ struct Profile: Identifiable, Codable, Equatable {
     var secretReference: UUID?
 
     var endpoint: String { Self.endpoint(server, port) }
+    var usesDirectDNS: Bool { dns.hasPrefix("direct+") }
 
     static func endpoint(_ server: String, _ port: Int) -> String { server.contains(":") ? "[\(server)]:\(port)" : "\(server):\(port)" }
 
@@ -70,7 +120,11 @@ struct Profile: Identifiable, Codable, Equatable {
     }
 
     static func displayDNS(_ dns: String) -> String {
-        dns.replacingOccurrences(of: ",", with: ", ")
+        let fields = DNSInput(dns)
+        let addresses = fields.addresses.replacingOccurrences(of: ",", with: ", ")
+        guard fields.mode != .plain else { return addresses }
+        let route = fields.direct() ? String(localized: "Direct") : "SOCKS5"
+        return "\(fields.mode.rawValue) · \(route) · \(fields.host) · \(addresses)"
     }
 
     static func validDNS(_ dns: String) -> Bool {
@@ -359,13 +413,11 @@ final class Library {
     }
 
     func saveTrojan(_ profile: Profile, secret: TrojanSecret, credentials: ProfileSecretStore) async throws {
-        guard profile.transport == .socks5, profile.origin == .manual, profile.subscriptionID == nil,
+        guard profile.transport == .trojan, profile.origin == .manual, profile.subscriptionID == nil,
               profile.revision == 1, profile.capabilities.reason == nil else { throw LibraryError.profile }
         guard !profiles.contains(where: { $0.id == profile.id }) else { throw LibraryError.changed }
         var linked = profile
         linked.name = try libraryName(profile.name)
-        linked.transport = .trojan
-        linked.secretReference = UUID()
         var next = state
         next.profiles.append(linked)
         try await commit(next, changes: [credentials.change(for: linked, value: secret.encoded())])

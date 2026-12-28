@@ -21,6 +21,10 @@ enum ImportReview {
         }
     }
 
+    var requiresDirectDNSConsent: Bool {
+        profiles.contains(where: \.usesDirectDNS)
+    }
+
     func conflicts(in library: [Profile]) -> Set<String> {
         let replaced = Set(previous.map(\.id))
         let existing = Set(library.lazy.filter { !replaced.contains($0.id) }.map(\.endpoint))

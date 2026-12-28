@@ -1,6 +1,58 @@
 import NetworkExtension
 import SwiftUI
 
+struct DNSFields: View {
+    @Binding var dns: DNSInput
+    var trojan: Bool?
+    var addressID = "dns"
+
+    var body: some View {
+        Picker("DNS transport", selection: $dns.mode) {
+            Text("Plain DNS").tag(DNSInput.Mode.plain)
+            Text(verbatim: "DoH").tag(DNSInput.Mode.doh)
+            Text(verbatim: "DoT").tag(DNSInput.Mode.dot)
+            Text(verbatim: "DoQ").tag(DNSInput.Mode.doq)
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("dnsTransport")
+        if dns.mode != .plain {
+            TextField("DNS server name", text: $dns.host)
+                .textInputAutocapitalization(.never).keyboardType(.URL)
+                .autocorrectionDisabled().accessibilityIdentifier("dnsHost")
+            if trojan == nil, dns.mode != .doq {
+                Toggle("Direct DNS for Trojan only", isOn: $dns.trojanOnly)
+                    .accessibilityIdentifier("dnsTrojan")
+            }
+        }
+        TextField("DNS server addresses", text: $dns.addresses)
+            .keyboardType(.asciiCapable).textInputAutocapitalization(.never)
+            .autocorrectionDisabled().accessibilityIdentifier(addressID)
+    }
+}
+
+struct DNSHelp: View {
+    let dns: DNSInput
+    var trojan: Bool?
+
+    var body: some View {
+        if dns.mode != .plain {
+            if dns.direct(trojan: trojan) {
+                Text("Encrypted DNS connects outside the VPN. The resolver sees your network IP address.")
+            } else {
+                Text("Encrypted DNS uses the SOCKS5 proxy.")
+            }
+            if dns.mode == .doh {
+                Text("Use the TLS name and IP addresses of one resolver. DoH uses /dns-query on port 443.")
+            } else {
+                Text("Use the TLS name and IP addresses of one resolver. DoT and DoQ use port 853.")
+            }
+            Text("Enter up to three IP addresses of the same resolver, separated by commas.")
+        } else {
+            Text("Enter up to three IPv4 or IPv6 addresses, separated by commas. The VPN switches to the next DNS server if the current one fails.")
+        }
+    }
+}
+
 struct SettingsView: View {
     @Environment(TunnelController.self) private var tunnel
     private static let engineRevision: String = {
@@ -11,7 +63,7 @@ struct SettingsView: View {
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("defaultDNS") private var defaultDNS = ""
     @AppStorage("disconnectOnSleep") private var disconnectOnSleep = false
-    @State private var dns = ""
+    @State private var dns = DNSInput()
 
     var body: some View {
         Form {
@@ -23,26 +75,22 @@ struct SettingsView: View {
                 }
             }
             Section {
-                LabeledContent("Default DNS") {
-                    TextField("IPv4 or IPv6 addresses", text: $dns)
-                        .autocorrectionDisabled()
-                        .keyboardType(.asciiCapable).textInputAutocapitalization(.never)
-                        .multilineTextAlignment(.trailing)
-                        .accessibilityIdentifier("defaultDNS")
-                }
-                if dns != defaultDNS {
-                    let input = dns.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let value = input.isEmpty ? "" : ServerResolution.canonicalDNS(input)
+                DNSFields(dns: $dns, addressID: "defaultDNS")
+                if dns != DNSInput(defaultDNS) {
+                    let input = try? dns.value()
+                    let value = input == "" ? "" : input.flatMap(ServerResolution.canonicalDNS)
                     Button("Save DNS") {
                         guard let value else { return }
                         defaultDNS = value
-                        dns = value
+                        dns = DNSInput(value)
                     }
                     .disabled(value == nil)
                 }
+            } header: {
+                Text("Default DNS")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Enter up to three IPv4 or IPv6 addresses, separated by commas. The VPN switches to the next DNS server if the current one fails.")
+                    DNSHelp(dns: dns)
                     Text("Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile.")
                 }
             }
@@ -76,7 +124,7 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .scrollDismissesKeyboard(.immediately)
-        .onAppear { dns = defaultDNS }
+        .onAppear { dns = DNSInput(defaultDNS) }
     }
 }
 

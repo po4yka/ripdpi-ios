@@ -19,6 +19,11 @@ struct ServerCheck: Equatable, Sendable {
         self.milliseconds = milliseconds
     }
 
+    static func plainResolvers(_ dns: String) -> [String] {
+        let addresses = TunnelConfiguration.dnsAddresses(dns)
+        return addresses.joined(separator: ",") == dns ? addresses : []
+    }
+
     // Exclude all configured resolvers before selecting the server for the whole check.
     static func run(server: String, port: Int, dns: String? = nil, includeDNS: Bool = false,
                     timeout: Duration = .seconds(6)) async -> ServerCheck? {
@@ -45,8 +50,8 @@ struct ServerCheck: Equatable, Sendable {
         } else { return ServerCheck(.unavailable) }
 
         let probe = SOCKSProbe(server: ip, port: endpoint, timeout: timeout)
-        guard includeDNS, let resolver else { return await attempt(probe, resolver: nil) }
-        let resolvers = resolver.components(separatedBy: ",")
+        let resolvers = resolver.map(plainResolvers) ?? []
+        guard includeDNS, !resolvers.isEmpty else { return await attempt(probe, resolver: nil) }
         var last: ServerCheck?
         for (index, address) in resolvers.enumerated() {
             guard var result = await attempt(probe, resolver: address) else { return nil }

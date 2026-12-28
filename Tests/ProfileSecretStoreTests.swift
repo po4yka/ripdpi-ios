@@ -273,7 +273,7 @@ extension ProfileSecretStoreTests {
         profile.server = "relay.example"
         profile.dns = "2001:db8::53,192.0.2.53"
         let credentials = TrojanSecret(serverName: "lab.example", password: UUID().uuidString)
-        try await library.saveTrojan(profile, secret: credentials, credentials: store)
+        try await library.saveTrojan(linked(profile), secret: credentials, credentials: store)
         let saved = try XCTUnwrap(library.selected)
         XCTAssertEqual(saved.transport, .trojan)
         XCTAssertTrue(saved.capabilities.required.contains(.credentials))
@@ -331,6 +331,34 @@ extension ProfileSecretStoreTests {
     }
 
     @MainActor
+    func testTrojanReviewBindsTheDirectDNSEndpointBeforeSaving() async throws {
+        let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
+        let disk = LibraryStore(directory: directory, account: probe.uuidString)
+        defer {
+            SecItemDelete(disk.keyQuery as CFDictionary)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let library = Library(store: disk)
+        try await library.load()
+        var draft = linked(profile)
+        draft.dns = "direct+https://dns.example/dns-query|192.0.2.53"
+        let review = try ProfileImport.validate(draft)
+        let credentials = TrojanSecret(serverName: "relay.example", password: UUID().uuidString)
+        try await library.saveTrojan(review, secret: credentials, credentials: store)
+        XCTAssertEqual(library.selected, review)
+        let binding = try store.binding(for: review)
+        XCTAssertEqual(try ProfileSecretReader.Binding.decode(binding.encoded()), binding)
+        XCTAssertTrue(try TrojanSecret.resolve(binding, using: reader) == credentials)
+        for dns in ["direct+tls://dns.example|192.0.2.53", "direct+https://other.example/dns-query|192.0.2.53",
+                    "192.0.2.53"] {
+            draft.dns = dns
+            XCTAssertThrowsError(try reader.read(store.binding(for: draft)))
+        }
+        draft.dns = "https://dns.example/dns-query|192.0.2.53"
+        XCTAssertThrowsError(try store.binding(for: draft).encoded())
+    }
+
+    @MainActor
     func testFailedTrojanSaveDoesNotLeaveAKeychainItem() async throws {
         let directory = URL.temporaryDirectory.appending(path: probe.uuidString)
         let disk = LibraryStore(directory: directory, account: probe.uuidString) { _, _ in throw LibraryError.storage }
@@ -341,7 +369,7 @@ extension ProfileSecretStoreTests {
         let library = Library(store: disk)
         try await library.load()
         do {
-            try await library.saveTrojan(profile, secret: .init(serverName: "lab.test", password: "value"),
+            try await library.saveTrojan(linked(profile), secret: .init(serverName: "lab.test", password: "value"),
                                          credentials: store)
             XCTFail("The encrypted write must fail")
         } catch LibraryError.storage {}

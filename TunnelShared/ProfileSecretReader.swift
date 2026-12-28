@@ -21,7 +21,8 @@ struct ProfileSecretReader: Sendable {
                   !TunnelConfiguration.conflicts(server: server, dns: dns),
                   IPv4Address(server) != nil || TunnelConfiguration.canonicalHostname(server) == server ||
                       TunnelConfiguration.canonicalIPv6(server) == server,
-                  TunnelConfiguration.canonicalDNS(dns) == dns else { throw Failure.invalid }
+                  TunnelConfiguration.canonicalDNS(dns) == dns,
+                  TunnelConfiguration.supportsDNS(dns, trojan: true) else { throw Failure.invalid }
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys
             return try encoder.encode(self)

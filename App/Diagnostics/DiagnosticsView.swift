@@ -222,7 +222,8 @@ struct DiagnosticsView: View {
     }
 
     private func serverSection(_ profile: Profile) -> some View {
-        Section {
+        let resolvers = ServerCheck.plainResolvers(profile.dns)
+        return Section {
             LabeledContent("Profile", value: profile.name)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("diagnosticProfile")
@@ -260,14 +261,20 @@ struct DiagnosticsView: View {
                     Label("Check server", systemImage: "waveform.path.ecg")
                 }
                 LabeledContent("DNS", value: Profile.displayDNS(profile.dns)).privacySensitive()
-                Button { check.start(includeDNS: true) } label: {
-                    Label("Check DNS through SOCKS5", systemImage: "network")
+                if !resolvers.isEmpty {
+                    Button { check.start(includeDNS: true) } label: {
+                        Label("Check DNS through SOCKS5", systemImage: "network")
+                    }
                 }
             }
         } footer: {
-            Text("The server check sends only a SOCKS5 greeting. The DNS check also asks the proxy to connect to your resolver on TCP port 53 and sends a root SOA query through its UDP relay. Neither check tests the system VPN route.")
-            if profile.dns.contains(",") {
-                Text("The DNS check tries resolvers in order until one returns a usable UDP answer. The results show the last attempt.")
+            if resolvers.isEmpty {
+                Text("Encrypted DNS is available in the tunnel. This check tests only the proxy connection.")
+            } else {
+                Text("The server check sends only a SOCKS5 greeting. The DNS check also asks the proxy to connect to your resolver on TCP port 53 and sends a root SOA query through its UDP relay. Neither check tests the system VPN route.")
+                if resolvers.count > 1 {
+                    Text("The DNS check tries resolvers in order until one returns a usable UDP answer. The results show the last attempt.")
+                }
             }
         }
     }

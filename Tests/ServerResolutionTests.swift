@@ -88,6 +88,27 @@ final class ServerResolutionTests: XCTestCase {
         }
     }
 
+    func testEncryptedDNSBlocksBootstrapAndGatewayAliasesBeforeLookupOrRouteSelection() async throws {
+        let dns = "https://dns.example/dns-query|192.0.2.53,2001:db8::54"
+        let blocked = ["192.0.2.53", "64:ff9b::c000:235", "2001:DB8:0:0::54", "10.77.0.2", "64:ff9b::a4d:2"]
+        let resolver = ServerResolution { host in
+            XCTAssertEqual(host, "relay.example")
+            return blocked + ["2001:db8::9", "192.0.2.9"]
+        }
+        let routes = try await resolver.routes(server: "relay.example", dns: dns)
+        XCTAssertEqual(routes.map(\.address), ["2001:db8::9", "192.0.2.9"])
+        let literal = ServerResolution { _ in
+            XCTFail("Invalid server or DNS reached the resolver")
+            return []
+        }
+        for address in blocked {
+            await expect(.unsafeAddress) { _ = try await literal.resolve(server: address, dns: dns) }
+        }
+        for invalid in ["tls://dns.example|10.77.0.2", "direct+quic://dns.example|", "http://dns.example|192.0.2.53"] {
+            await expect(.invalidDNS) { _ = try await literal.resolve(server: "relay.example", dns: invalid) }
+        }
+    }
+
     func testMixedAnswersKeepBothFamiliesAndSkipTheResolver() async throws {
         let resolver = ServerResolution { _ in ["2001:db8::5", "192.0.2.53", "10.77.0.99", "192.0.2.6"] }
         let results = try await resolver.routes(server: "relay.example.", dns: "192.0.2.53")

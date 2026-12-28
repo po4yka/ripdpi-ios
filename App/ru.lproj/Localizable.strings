@@ -6,6 +6,7 @@
 "Add profile" = "Добавить профиль";
 "Add subscription" = "Добавить подписку";
 "After saving" = "После сохранения";
+"Allow DNS outside the VPN" = "Разрешить DNS вне VPN";
 "Another profile uses this server and port." = "В другом профиле уже указаны этот сервер и порт.";
 "Appearance" = "Оформление";
 "Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile." = "Для новых профилей и подписок. Если оставить поле пустым, DNS нужно будет указывать для каждого профиля.";
@@ -61,6 +62,8 @@
 "DNS over UDP" = "DNS через UDP";
 "DNS query refused (REFUSED)" = "DNS-сервер отклонил запрос (REFUSED)";
 "DNS server failure (SERVFAIL)" = "Ошибка DNS-сервера (SERVFAIL)";
+"DNS server name" = "Имя DNS-сервера";
+"DNS transport" = "Протокол DNS";
 "Dark" = "Тёмное";
 "DNS switches" = "Переключения DNS";
 "Default DNS" = "DNS по умолчанию";
@@ -68,6 +71,8 @@
 "Delete from this iPhone?" = "Удалить с этого iPhone?";
 "Delete subscription" = "Удалить подписку";
 "Diagnostics" = "Диагностика";
+"Direct" = "Напрямую";
+"Direct DNS for Trojan only" = "Прямой DNS только для Trojan";
 "Disconnect" = "Отключить";
 "Disconnect and remove the VPN configuration before you reset the library." = "Отключите VPN и удалите его конфигурацию перед сбросом библиотеки.";
 "Disconnect before changing the VPN configuration." = "Перед изменением конфигурации отключите VPN.";
@@ -75,6 +80,8 @@
 "Disconnect on sleep" = "Отключать в режиме сна";
 "Disconnected" = "Отключено";
 "Disconnecting" = "Отключение…";
+"DoH and DoT use the SOCKS5 proxy. DoQ and encrypted DNS for Trojan connect outside the VPN. With direct DNS, the resolver sees your network IP address and the names you request." = "DoH и DoT используют прокси SOCKS5. При использовании DoQ или защищённого DNS с Trojan запросы идут вне VPN. В этом случае DNS-сервер видит IP-адрес вашей сети и запрашиваемые имена.";
+"DoH and DoT use the proxy for SOCKS5 and a direct connection for Trojan. Choose the matching DNS route or import the transports separately." = "Для SOCKS5 запросы DoH и DoT идут через прокси, а для Trojan — напрямую. Выберите подходящий маршрут DNS или импортируйте профили SOCKS5 и Trojan отдельно.";
 "Download" = "Загрузить";
 "Download the test file?" = "Загрузить проверочный файл?";
 "Duplicate endpoint" = "Сервер и порт повторяются";
@@ -82,6 +89,9 @@
 "Edit input" = "Изменить данные";
 "Edit profile" = "Изменить профиль";
 "Enable daily refresh" = "Включить ежедневное обновление";
+"Encrypted DNS connects outside the VPN. The resolver sees your network IP address." = "Запросы защищённого DNS идут вне VPN. DNS-сервер видит IP-адрес вашей сети.";
+"Encrypted DNS is available in the tunnel. This check tests only the proxy connection." = "В туннеле доступен защищённый DNS. Эта проверка тестирует только соединение с прокси.";
+"Encrypted DNS uses the SOCKS5 proxy." = "Запросы защищённого DNS идут через прокси SOCKS5.";
 "Engine revision" = "Ревизия движка";
 "Engine stop failures" = "Ошибки остановки движка";
 "Enter a name of up to 80 characters." = "Введите название длиной до 80 символов.";
@@ -92,6 +102,8 @@
 "Enter a valid server name or IP address." = "Введите корректное доменное имя или IP-адрес сервера.";
 "Enter an HTTPS URL without credentials or a fragment." = "Введите HTTPS-ссылку без логина, пароля и фрагмента после #.";
 "Enter one DNS name in ASCII or an IP address without a port." = "Введите одно DNS-имя в ASCII или IP-адрес без порта.";
+"Enter the DNS server name from its TLS certificate. Omit the scheme, port and path." = "Введите имя DNS-сервера из его TLS-сертификата без схемы, порта и пути.";
+"Enter up to three IP addresses of the same resolver, separated by commas." = "Укажите через запятую до трёх IP-адресов одного DNS-сервера.";
 "Enter up to three IPv4 or IPv6 addresses, separated by commas. The VPN switches to the next DNS server if the current one fails." = "Укажите до трёх адресов IPv4 или IPv6 через запятую. При сбое VPN переключится на следующий DNS-сервер.";
 "Ethernet" = "Ethernet";
 "Expected text" = "Ожидаемый текст";
@@ -100,7 +112,6 @@
 "HTTPS URL without query parameters" = "HTTPS-адрес без параметров запроса";
 "HTTPS subscription URL" = "HTTPS-ссылка подписки";
 "Handshake time" = "Время согласования";
-"IPv4 or IPv6 addresses" = "Адреса IPv4 или IPv6";
 "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh." = "Поддерживаются ссылки SOCKS5, списки Base64 и серверы SOCKS из sing-box. Приложение обращается по ссылке только при импорте и обновлении.";
 "Import profiles" = "Импорт профилей";
 "In use" = "Используется";
@@ -149,6 +160,7 @@
 "Paste one text item with a link or a list of profiles." = "Вставьте одну ссылку или список профилей в виде текста.";
 "Path reconnects" = "Переподключений при смене сети";
 "Pending until the next connection" = "Вступит в силу при следующем подключении";
+"Plain DNS" = "Обычный DNS";
 "Port" = "Порт";
 "Previously" = "Было";
 "Privacy policy" = "Политика конфиденциальности";
@@ -221,6 +233,7 @@
 "TLS server name or password changed." = "Изменилось имя сервера TLS или пароль.";
 "TLS server name" = "Имя сервера TLS";
 "The DNS check tries resolvers in order until one returns a usable UDP answer. The results show the last attempt." = "Проверка идёт по порядку до первого корректного ответа DNS по UDP. Показан результат последней попытки.";
+"The DNS resolver will see your network IP address and the names you request." = "DNS-сервер будет видеть IP-адрес вашей сети и запрашиваемые имена.";
 "The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust." = "Сервер Trojan видит адреса назначения. DNS-сервер получает запросы доменных имён. Выбирайте только доверенные сервисы.";
 "The VPN configuration changed. Select the profile again." = "Конфигурация VPN изменилась. Выберите профиль ещё раз.";
 "The VPN configuration is unavailable." = "Конфигурация VPN недоступна.";
@@ -283,6 +296,8 @@
 "Use a test file with up to 4096 UTF-8 bytes. The text must match exactly, including line breaks. The app compares it locally." = "Используйте файл UTF-8 размером до 4096 байт. Текст должен совпадать полностью, включая переводы строк. Сравнение происходит на этом устройстве.";
 "Use a valid list of supported SOCKS5 or Trojan profiles." = "Укажите корректный список поддерживаемых профилей SOCKS5 или Trojan.";
 "Use link" = "Использовать ссылку";
+"Use the TLS name and IP addresses of one resolver. DoH uses /dns-query on port 443." = "Укажите имя из TLS-сертификата и IP-адреса одного DNS-сервера. DoH использует путь /dns-query и порт 443.";
+"Use the TLS name and IP addresses of one resolver. DoT and DoQ use port 853." = "Укажите имя из TLS-сертификата и IP-адреса одного DNS-сервера. DoT и DoQ используют порт 853.";
 "VLESS over xHTTP is unavailable in this iOS version." = "VLESS через xHTTP недоступен в этой версии для iOS.";
 "VPN connections require a physical iPhone." = "Для подключения VPN нужен физический iPhone.";
 "VPN status does not confirm that the server can forward traffic." = "Статус VPN не гарантирует, что сервер передаёт трафик.";

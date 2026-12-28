@@ -22,12 +22,30 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertNil(cancelled)
     }
 
+    func testEncryptedDNSChecksOnlyTheSOCKSGreeting() async throws {
+        let addresses = "192.0.2.53,2001:db8::54"
+        XCTAssertEqual(ServerCheck.plainResolvers(addresses), ["192.0.2.53", "2001:db8::54"])
+        for method in ["https://dns.example/dns-query", "tls://dns.example", "direct+quic://dns.example"] {
+            let dns = method + "|" + addresses
+            XCTAssertTrue(ServerCheck.plainResolvers(dns).isEmpty)
+            let result = try await exchange(reply: [5, 0], dns: dns)
+            XCTAssertEqual(result?.outcome, .accepted)
+            XCTAssertNil(result?.connect)
+            XCTAssertNil(result?.associate)
+            XCTAssertNil(result?.dns)
+            XCTAssertNil(result?.dnsAttempt)
+        }
+    }
+
     func testRejectsInvalidEndpoints() async {
         let host = await ServerCheck.run(server: "example.invalid", port: 1080)
         XCTAssertEqual(host, ServerCheck(.unavailable))
-        for (server, dns) in [("192.0.2.53", "192.0.2.53"), ("64:ff9b::c000:235", "192.0.2.53"),
+        for (server, dns) in [("127.0.0.1", "https://dns.example/dns-query|192.0.2.53"),
+                              ("192.0.2.53", "192.0.2.53"), ("64:ff9b::c000:235", "192.0.2.53"),
                               ("192.0.2.53", "64:ff9b::c000:235"), ("2001:db8::53", "2001:DB8:0:0::53"),
-                              ("192.0.2.53", "2001:db8::1,64:ff9b::c000:235")] {
+                              ("192.0.2.53", "2001:db8::1,64:ff9b::c000:235"),
+                              ("192.0.2.53", "tls://dns.example|2001:db8::1,64:ff9b::c000:235"),
+                              ("10.77.0.2", "direct+quic://dns.example|192.0.2.53")] {
             let result = await ServerCheck.run(server: server, port: 1080, dns: dns, includeDNS: false)
             XCTAssertEqual(result, ServerCheck(.unavailable))
         }
@@ -438,11 +456,13 @@ final class DiagnosticsTests: XCTestCase {
         return result
     }
 
-    private func exchange(reply: [UInt8]?, cancel: Bool = false) async throws -> ServerCheck? {
+    private func exchange(reply: [UInt8]?, cancel: Bool = false, dns: String? = nil) async throws -> ServerCheck? {
         let ready = expectation(description: "Listening on loopback")
         let greeting = expectation(description: "SOCKS5 greeting received")
+        let closed = dns == nil ? nil : expectation(description: "Closed without sending a proxy command")
         let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+        let host: NWEndpoint.Host = dns == nil ? .ipv4(.loopback) : .ipv6(.loopback)
+        parameters.requiredLocalEndpoint = .hostPort(host: host, port: .any)
         let listener = try NWListener(using: parameters)
         let queue = DispatchQueue(label: "diagnostics.loopback")
         listener.stateUpdateHandler = { state in
@@ -454,7 +474,16 @@ final class DiagnosticsTests: XCTestCase {
                 XCTAssertNil(error)
                 XCTAssertEqual(data, Data([5, 1, 0]))
                 greeting.fulfill()
-                if let reply {
+                if let reply, let closed {
+                    connection.send(content: Data(reply), completion: .contentProcessed { error in
+                        XCTAssertNil(error)
+                        connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { data, _, _, _ in
+                            XCTAssertTrue(data?.isEmpty ?? true, "Unexpected command after the greeting")
+                            connection.cancel()
+                            closed.fulfill()
+                        }
+                    })
+                } else if let reply {
                     connection.send(content: Data(reply), completion: .contentProcessed { _ in connection.cancel() })
                 } else {
                     connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { data, _, _, _ in
@@ -469,11 +498,13 @@ final class DiagnosticsTests: XCTestCase {
         await fulfillment(of: [ready], timeout: 5)
         let port = try XCTUnwrap(listener.port)
         let check = Task {
-            await ServerCheck.run(server: "127.0.0.1", port: Int(port.rawValue),
+            await ServerCheck.run(server: dns == nil ? "127.0.0.1" : "::1", port: Int(port.rawValue),
+                                  dns: dns, includeDNS: dns != nil,
                                   timeout: reply == nil && !cancel ? .seconds(1) : .seconds(10))
         }
         await fulfillment(of: [greeting], timeout: 5)
         if cancel { check.cancel() }
+        if let closed { await fulfillment(of: [closed], timeout: 5) }
         return await check.value
     }
 }

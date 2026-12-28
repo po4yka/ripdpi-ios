@@ -110,6 +110,10 @@ struct HomeView: View {
                         }
                         Divider()
                         LabeledContent("DNS", value: Profile.displayDNS(profile.dns))
+                        if profile.usesDirectDNS {
+                            Text("Encrypted DNS connects outside the VPN. The resolver sees your network IP address.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                     .monospacedDigit()
                     .privacySensitive()

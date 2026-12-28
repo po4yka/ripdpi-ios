@@ -51,6 +51,13 @@ final class ProfileInputTests: XCTestCase {
         }
     }
 
+    func testScannedProfileNeedsReviewForDirectDNS() throws {
+        let value = "direct+quic://dns.example|2001:db8::53,192.0.2.53"
+        let batch = try ProfileImport.batch(scanned(Data(link.utf8)), dns: value)
+        XCTAssertEqual(batch.profiles.first?.dns, value)
+        XCTAssertTrue(ImportReview.batch(batch).requiresDirectDNSConsent)
+    }
+
     func testIPv6TrojanQRCodeKeepsBracketsOnlyInTheDisplayedEndpoint() throws {
         let bytes = Data("trojan://private@[2001:DB8::8]:443?sni=edge.example#Lab".utf8)
         let batch = try ProfileImport.batch(scanned(bytes), dns: "2001:0DB8::53, 192.0.2.54")

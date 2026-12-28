@@ -212,6 +212,47 @@ final class ProfileJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testDirectDNSRequiresConsentAfterEachReview() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let profiles = app.tabBars.buttons["Profiles"]
+        XCTAssertTrue(profiles.waitForExistence(timeout: 15))
+        profiles.tap()
+        app.buttons["addMenu"].tap()
+        app.buttons["Add profile"].firstMatch.tap()
+        let transport = app.descendants(matching: .any)["dnsTransport"].firstMatch
+        XCTAssertTrue(transport.waitForExistence(timeout: 5))
+        transport.tap()
+        app.buttons["DoQ"].firstMatch.tap()
+        for (id, value) in [("profileName", "Lab"), ("server", "proxy.example"),
+                            ("dnsHost", "dns.example"), ("dns", "192.0.2.53")] {
+            let field = app.textFields[id]
+            field.tap()
+            field.typeText(value)
+        }
+        app.buttons["saveProfile"].tap()
+        let confirm = app.buttons["confirmProfile"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertFalse(confirm.isEnabled)
+        XCTAssertTrue(app.debugDescription.contains("DoQ · Direct · dns.example"))
+        let consent = app.switches["allowDirectDNS"].firstMatch
+        XCTAssertTrue(consent.waitForExistence(timeout: 5))
+        let preview = XCTAttachment(screenshot: app.screenshot())
+        preview.lifetime = .keepAlways
+        add(preview)
+        consent.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(confirm.isEnabled)
+        app.buttons["Edit input"].firstMatch.tap()
+        app.buttons["saveProfile"].tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertFalse(confirm.isEnabled)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["No profiles"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testCreateRestoreAndRemoveProfile() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

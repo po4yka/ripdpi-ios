@@ -312,6 +312,25 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.selected?.dns, saved.dns)
     }
 
+    @MainActor func testEncryptedDNSChangesRevisionAndSurvivesSubscriptionRefresh() async throws {
+        let library = Library(store: store) { [feed] _ in Data(feed.utf8) }
+        try await library.load()
+        var profile = Profile(name: "Relay", server: "proxy.example", port: 1080, dns: "tls://dns.example|192.0.2.53")
+        try await library.save(profile)
+        profile.dns = "https://dns.example/dns-query|192.0.2.53"
+        try await library.save(profile)
+        let direct = "direct+quic://dns.example|2001:db8::53,192.0.2.53"
+        let preview = try await library.previewSubscription(name: "Set", url: address, dns: direct)
+        XCTAssertTrue(ImportReview.subscription(preview).requiresDirectDNSConsent)
+        try await library.apply(preview) { _, _ in nil }
+        let saved = library.profiles
+        XCTAssertEqual(saved.first?.revision, 2)
+        XCTAssertEqual(saved.map(\.dns), [profile.dns, direct, direct])
+        try await library.load()
+        try await library.refresh(try XCTUnwrap(library.subscriptions.first?.id)) { _, _ in nil }
+        XCTAssertEqual(library.profiles, saved)
+    }
+
     func testSavedManualResolverMustBeCanonical() throws {
         var profile = Profile(name: "Local", server: "relay.example", port: 1080, dns: "2001:db8::53")
         func load(_ profile: Profile) throws -> LibrarySnapshot {

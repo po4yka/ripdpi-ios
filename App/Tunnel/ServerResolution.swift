@@ -56,8 +56,9 @@ actor ServerResolution {
 
         var blocked = Set(attempted.compactMap(Self.addressKey))
         if let dns {
-            guard let list = Self.canonicalDNS(dns) else { throw Failure.invalidDNS }
-            for address in list.components(separatedBy: ",") {
+            let addresses = TunnelConfiguration.dnsAddresses(dns)
+            guard !addresses.isEmpty else { throw Failure.invalidDNS }
+            for address in addresses {
                 guard let key = TunnelConfiguration.addressKey(address) else { throw Failure.invalidDNS }
                 blocked.insert(key)
             }
