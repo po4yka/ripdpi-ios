@@ -1,6 +1,6 @@
 # RIPDPI for iOS
 
-An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/f59e2eb513b4c032fd63687f2acded54fce28578/apple/RipdpiKit). It requires iOS 17 or later. The app and both extensions use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
+An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/0c2aea55a286393277052be203d28a384ae7970c/apple/RipdpiKit). It requires iOS 17 or later. The app and both extensions use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
 
 ## Build and test
 
@@ -153,4 +153,4 @@ After bootstrap, set `RIPDPI_IOS_SIMULATOR` to the test iPhone simulator UUID an
 
 ## Upstream materials
 
-RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/f59e2eb513b4c032fd63687f2acded54fce28578/LICENSING.md).
+RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/0c2aea55a286393277052be203d28a384ae7970c/LICENSING.md).

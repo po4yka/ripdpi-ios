@@ -60,7 +60,7 @@ Investigate crashes, sustained resource growth, lost Stop requests and unexpecte
 ## Local reference for build 10
 
 Xcode 27.3 built the unsigned Release app and both extensions with RIPDPI
-`f59e2eb513b4c032fd63687f2acded54fce28578` and ripdpi-network
+`0c2aea55a286393277052be203d28a384ae7970c` and ripdpi-network
 `9fcadb002386296f20e780cc79e7daae43a8330c`. On an iPhone 18 Pro simulator
 with iOS 27.3, 166 tests in the affected app suites, 7 UI tests and 46
 archive tests passed. The local SOCKS5 server exercised timeout, SERVFAIL
