@@ -38,6 +38,37 @@ Use Instruments on the extension to measure idle and peak physical footprint, en
 
 Investigate crashes, sustained resource growth, lost Stop requests and unexpected routing before release. Set resource budgets from device measurements. Simulator process memory and loopback throughput cannot establish device limits. Remove only the test configuration when finished.
 
+## Signed checks for build 11
+
+1. Use a numeric proxy and a controlled resolver with a trusted certificate.
+   Check A and AAAA questions, a truncated reply and its TCP retry.
+   Confirm that the phone sends no plaintext DNS to the upstream network.
+2. For SOCKS5, check CONNECT to the chosen IP on 443 for DoH and 853
+   for DoT. Confirm the TLS name and the DoH path at the resolver.
+   For DoQ, check direct UDP on 853 and the resolver's view of the source.
+   Repeat each direct transport with Trojan in Debug.
+3. Decline direct DNS in a manual profile and in an import. Check that
+   neither can be saved. Return to editing and confirm the consent resets.
+   Refresh a subscription and verify that the route and TLS name stay fixed.
+4. Block the first address. Confirm a successful response from the next
+   IP for the same TLS name. Block all IPs, then test a wrong TLS name
+   and an untrusted certificate. Check for failure with no DNS downgrade,
+   proxy bypass or new excluded route. Check that manual diagnostics do
+   not contact port 53 for an encrypted profile.
+5. Switch between plain and encrypted profiles, change networks, and stop
+   with pending queries. Check that no previous worker can deliver a reply.
+   Measure extension memory under concurrent UDP and TCP load.
+
+## Local reference for build 11
+
+Xcode 27.3 built the unsigned Release app and both extensions with RIPDPI
+`0fafd61471d2bc05ca364c1bde0ce83288786764` and ripdpi-network
+`9fcadb002386296f20e780cc79e7daae43a8330c`. On an iPhone 18 Pro simulator
+with iOS 27.3, 49 package tests, 173 selected app tests and 8 UI tests
+passed. The host Rust tests used local DNS, TLS, QUIC and SOCKS5 servers.
+The simulator checked the DNS settings and the confirmation for a direct
+connection. These checks did not install a signed system tunnel.
+
 ## Signed checks for build 10
 
 1. Use three controlled resolvers. Mix IPv4 and IPv6. Confirm their order in

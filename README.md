@@ -1,6 +1,6 @@
 # RIPDPI for iOS
 
-An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/0c2aea55a286393277052be203d28a384ae7970c/apple/RipdpiKit). It requires iOS 17 or later. The app and both extensions use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
+An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/0fafd61471d2bc05ca364c1bde0ce83288786764/apple/RipdpiKit). It requires iOS 17 or later. The app and both extensions use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
 
 ## Build and test
 
@@ -50,6 +50,39 @@ international names. RIPDPI stores the name in lowercase without a final dot.
 Enter IPv6 addresses without brackets in the editor and JSON. Put brackets around
 the address in a link, for example `socks5://[2001:db8::7]:1080`. A Trojan link
 with an IPv6 address also needs a TLS name, for example `?sni=edge.example`.
+
+### Encrypted DNS
+
+Choose **DNS transport** in the profile editor or in Settings. Enter the
+name on the resolver certificate and one to three IPv4 or IPv6 addresses
+for that name. Do not enter a URL, credentials, a port or a path.
+
+| DNS transport | Service | SOCKS5 profile | Trojan profile (Debug) |
+|---|---|---|---|
+| DoH | HTTPS on port 443 at `/dns-query` | Through SOCKS5 | Direct |
+| DoT | TLS on port 853 | Through SOCKS5 | Direct |
+| DoQ | QUIC on UDP port 853 | Direct | Direct |
+
+For example, a test resolver can have the name `dns.example` and addresses
+`192.0.2.53, 2001:db8::53`. Use the actual name and addresses of your
+provider. A direct connection discloses your network IP address to the
+resolver. You must enable **Allow DNS outside the VPN** in the review
+before you save a direct profile. For a DoH or DoT import, select the
+Trojan option only for a Trojan source. Import different transports
+separately when they require different DNS routes.
+
+The extension gives iOS a local DNS address, `10.77.0.2`. The Rust worker
+accepts DNS over UDP and TCP there. It verifies the resolver certificate
+and tries the supplied addresses within a five-second query budget.
+It keeps the last working address until the worker restarts. A failed
+exchange cannot select plain DNS or a different transport. The plain DNS
+switch counter does not track bootstrap IP changes in this mode.
+
+This setting applies to requests to the tunnel DNS server. Apps can use
+their own DNS clients. The initial system lookup for a proxy name takes
+place before tunnel setup. Use a numeric proxy address to avoid that lookup.
+
+### Plain DNS
 
 Enter one to three IPv4 or IPv6 addresses in priority order. Separate them
 with commas. For example, a test profile can use `2001:db8::53, 192.0.2.53`.
@@ -121,7 +154,7 @@ The library key stays in the private host group. A confirmed reset also removes 
 
 Use **Profiles → Add profile → Trojan** on a signed test build. Enter a DNS name, an IPv4 address or an IPv6 address, a port, a password and one to three DNS resolvers distinct from the server. Supply a TLS name for a numeric server or to override the DNS name. The client uses the bundled Mozilla roots. It does not accept a custom CA from the profile. The library and the VPN configuration contain an opaque reference. The TLS name and password are in a separate Keychain item bound to that reference, the profile ID, revision, server, port and ordered DNS list. Each worker must read the item again. A locked or revoked item stops startup. Delete the profile to revoke its credentials. To change credentials for a local profile, create a new profile.
 
-The packet engine sends TCP and UDP, including DNS, over Trojan TLS. It does not start a local listener. Neither engine readiness nor the VPN status confirms authentication. Release builds reject Trojan startup, including requests from iOS Settings.
+The packet engine sends TCP, UDP and plain DNS over Trojan TLS. Encrypted DNS uses the direct route described above. It does not start a local listener. Neither engine readiness nor the VPN status confirms authentication. Release builds reject Trojan startup, including requests from iOS Settings.
 
 To test a switch, connect profile A. In **Diagnostics → Check HTTPS response**, enter a controlled URL and its exact expected response, select B and confirm. The app checks A before disconnecting. It checks B after startup. If the second check or startup fails, the app tries to restore A and checks A again. Each check requires traffic in both directions on the same worker and a stable network path. The test server sees the request. A matching response and increased counters cannot prove the route. Traffic can leave the VPN during the switch.
 
@@ -131,7 +164,7 @@ If iOS cannot read the VPN configuration, reload it in Settings. Remove duplicat
 
 ## Diagnostics and privacy
 
-The system VPN status indicates the state of the tunnel. It does not guarantee internet access. **Check server** sends a SOCKS5 greeting. **Check DNS through SOCKS5** also asks the proxy to connect to the configured DNS server on TCP port 53 and sends a root SOA query through its UDP relay. If the UDP query fails, the check tries the next resolver. It stops after a valid answer. Results show the last attempt. This check does not change the active resolver. These checks do not test the system VPN route. The app discards results when the profile, session or network changes.
+The system VPN status indicates the state of the tunnel. It does not guarantee internet access. **Check server** sends a SOCKS5 greeting. For encrypted DNS, the manual check stops after the greeting. For plain DNS, **Check DNS through SOCKS5** also asks the proxy to connect to the configured DNS server on TCP port 53 and sends a root SOA query through its UDP relay. If the UDP query fails, the check tries the next resolver. It stops after a valid answer. Results show the last attempt. This check does not change the active resolver. These checks do not test the system VPN route. The app discards results when the profile, session or network changes.
 
 **Resolve server address** uses the system resolver after you tap Resolve. Select an address to inspect its host route when the resolver returns multiple candidates. This selection applies only to the diagnostic. It does not install a route or set a VPN preference.
 
@@ -153,4 +186,4 @@ After bootstrap, set `RIPDPI_IOS_SIMULATOR` to the test iPhone simulator UUID an
 
 ## Upstream materials
 
-RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/0c2aea55a286393277052be203d28a384ae7970c/LICENSING.md).
+RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/0fafd61471d2bc05ca364c1bde0ce83288786764/LICENSING.md).
