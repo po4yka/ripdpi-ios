@@ -38,6 +38,42 @@ Use Instruments on the extension to measure idle and peak physical footprint, en
 
 Investigate crashes, sustained resource growth, lost Stop requests and unexpected routing before release. Set resource budgets from device measurements. Simulator process memory and loopback throughput cannot establish device limits. Remove only the test configuration when finished.
 
+## Signed checks for build 10
+
+1. Use three controlled resolvers. Mix IPv4 and IPv6. Confirm their order in
+   Settings, the manual editor, an imported profile and a refreshed subscription.
+   Check that an existing single-resolver profile still works.
+2. Start the tunnel and close the app. Drop the first resolver’s UDP answers.
+   Check that later queries reach the second resolver through the relay after
+   five seconds. Record iOS retry behavior separately. Confirm that no query
+   goes directly to a resolver and that the server route stays unchanged.
+3. Return SERVFAIL at the second resolver and REFUSED at the third. Check
+   the return to the first address and the 30-second pause. Repeat with
+   NXDOMAIN and truncated replies. Neither should change the resolver.
+4. Check the active position and count after reopening the app. Run the manual
+   DNS check and confirm that it does not change the installed resolver.
+   Verify that the exported report omits all addresses and DNS questions.
+5. Change networks and stop the VPN during a switch. Check that a fresh start
+   uses the first address. Repeat with Debug Trojan and check that the
+   credential still matches after automatic failover.
+
+## Local reference for build 10
+
+Xcode 27.3 built the unsigned Release app and both extensions with RIPDPI
+`f59e2eb513b4c032fd63687f2acded54fce28578` and ripdpi-network
+`9fcadb002386296f20e780cc79e7daae43a8330c`. On an iPhone 18 Pro simulator
+with iOS 27.3, 166 tests in the affected app suites, 7 UI tests and 46
+archive tests passed. The local SOCKS5 server exercised timeout, SERVFAIL
+and REFUSED with packets from the Rust engine. The tests recorded the
+requested DNS changes without polling statistics and simulated the system
+settings callback. They also checked rejection of a settings update,
+worker replacement, repeated queries and delayed replies.
+
+The manual check tried mixed IPv4 and IPv6 destinations through a local
+SOCKS5 relay. The preview showed both addresses in order. Only a signed
+device test can verify that iOS applies the new resolver and routes live
+queries through it during a VPN session.
+
 ## Signed checks for build 9
 
 1. Set an IPv6 resolver as the default. Save a profile, import a QR code and

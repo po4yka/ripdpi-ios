@@ -1,6 +1,6 @@
 # RIPDPI for iOS
 
-An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/64b33c22224173387a1ad5f5b6a0fbc99a0c0001/apple/RipdpiKit). It requires iOS 17 or later. The app and both extensions use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
+An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/f59e2eb513b4c032fd63687f2acded54fce28578/apple/RipdpiKit). It requires iOS 17 or later. The app and both extensions use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
 
 ## Build and test
 
@@ -20,7 +20,7 @@ Open `RIPDPI.xcodeproj`. The checked-in project builds without XcodeGen. To chan
 
 ## Profiles and data
 
-The Release build connects to a SOCKS5 server with a DNS name, an IPv4 address or an IPv6 address. The server must support UDP without authentication. Set a separate IPv4 or IPv6 DNS resolver. The UDP relay must use the SOCKS5 server address. It can use a different port. SOCKS5 does not encrypt traffic. Use a trusted server and network. The provider requests default IPv4 and IPv6 routes and excludes the proxy address.
+The Release build connects to a SOCKS5 server with a DNS name, an IPv4 address or an IPv6 address. The server must support UDP without authentication. Set one to three DNS resolvers. The UDP relay must use the SOCKS5 server address. It can use a different port. SOCKS5 does not encrypt traffic. Use a trusted server and network. The provider requests default IPv4 and IPv6 routes and excludes the proxy address.
 
 Add a profile manually or choose **Import profiles**. Enter a link, tap Paste, select a TXT, JSON or CONF file, scan a QR code or select a QR image. You can also share a link, text item or file to RIPDPI. Open the app within five minutes to review it. The share extension stores one pending item in a protected file excluded from backups. The next read consumes the file. The next read or write discards an expired item. The packet tunnel has no access to the import group. If the app stops while reading a shared item, share it again. The app does not replay a claimed item.
 
@@ -50,15 +50,32 @@ international names. RIPDPI stores the name in lowercase without a final dot.
 Enter IPv6 addresses without brackets in the editor and JSON. Put brackets around
 the address in a link, for example `socks5://[2001:db8::7]:1080`. A Trojan link
 with an IPv6 address also needs a TLS name, for example `?sni=edge.example`.
-Enter one IPv4 or IPv6 address for DNS, for example `2001:db8::53` on a
-test network. Omit brackets, ports and zone IDs. The proxy must be able to
-reach the resolver. Its address family can differ from that of the proxy.
-The app stores a canonical address. Server selection skips the resolver,
-including its equivalent under the well-known NAT64 prefix `64:ff9b::/96`.
+
+Enter one to three IPv4 or IPv6 addresses in priority order. Separate them
+with commas. For example, a test profile can use `2001:db8::53, 192.0.2.53`.
+Omit brackets, ports and zone IDs. The proxy must be able to reach each
+resolver. The app rejects empty entries, duplicates and the proxy address,
+including aliases under the well-known NAT64 prefix `64:ff9b::/96`.
+Profiles with one resolver keep their existing format. A change in order
+changes the profile revision. Subscription refresh keeps the order.
+
+The VPN starts with the first address. With multiple resolvers, the extension
+switches to the next address after a matching UDP SERVFAIL or REFUSED, or
+after five seconds without a matching reply. It ignores NXDOMAIN and
+truncated replies. It changes DNS settings for subsequent requests without
+restarting the packet engine. iOS controls retries of the original request.
+A switch can send subsequent queries to a different operator. Use only
+resolvers you trust.
+
+If the last resolver fails, the VPN returns to the first. After a full
+cycle or a settings error, the next failure can trigger another switch
+after 30 seconds. A rejected settings update leaves the current selection
+unchanged. A path change keeps the installed resolver. A new VPN session
+starts from the first entry.
 
 At each tunnel start, iOS resolves the name before it sets the VPN routes.
 The system resolver can see this request. RIPDPI filters duplicate and invalid
-answers, the resolver address, loopback, link-local, multicast and tunnel subnets.
+answers, all configured resolver addresses, loopback, link-local, multicast and tunnel subnets.
 It checks the embedded IPv4 address under the well-known NAT64 prefix.
 It keeps up to eight IPv4 and IPv6 addresses in system order and puts the first
 address of the other family second.
@@ -86,7 +103,7 @@ trojan://test%40value@relay.example:443#Home
 trojan://test%40value@192.0.2.8:443?security=tls&type=tcp&sni=edge.example#Lab
 ```
 
-Use a DNS name, an IPv4 address or an IPv6 address, an explicit port and a different IPv4 or IPv6 DNS resolver. Percent-encode reserved characters in the password. The importer decodes the password once. Specify the TLS name with one of `sni`, `serverName` or `peer`. For IPv6, this name is mandatory. If you omit it for another server, the certificate must match the DNS name or IPv4 address in the link. Keep the link and QR code private. They contain the password even when encoded with Base64.
+Use a DNS name, an IPv4 address or an IPv6 address, an explicit port and one to three DNS resolvers distinct from the server. Percent-encode reserved characters in the password. The importer decodes the password once. Specify the TLS name with one of `sni`, `serverName` or `peer`. For IPv6, this name is mandatory. If you omit it for another server, the certificate must match the DNS name or IPv4 address in the link. Keep the link and QR code private. They contain the password even when encoded with Base64.
 
 Trojan uses TCP with TLS and certificate verification. For compatibility the importer accepts `type=tcp`, `type=original` and `type=none`. It also accepts `security=tls`, `udp=true` or `udp=1`, and `insecure` or `allowInsecure` set to `false` or `0`. An unknown or repeated option, disabled UDP, a request to skip certificate verification or a duplicate endpoint rejects the entire list.
 
@@ -102,7 +119,7 @@ The library key stays in the private host group. A confirmed reset also removes 
 
 ### Trojan and profile recovery in Debug builds
 
-Use **Profiles → Add profile → Trojan** on a signed test build. Enter a DNS name, an IPv4 address or an IPv6 address, a port, a password and a different IPv4 or IPv6 resolver. Supply a TLS name for a numeric server or to override the DNS name. The client uses the bundled Mozilla roots. It does not accept a custom CA from the profile. The library and the VPN configuration contain an opaque reference. The TLS name and password are in a separate Keychain item bound to that reference, the profile ID, revision, server, port and DNS address. Each worker must read the item again. A locked or revoked item stops startup. Delete the profile to revoke its credentials. To change credentials for a local profile, create a new profile.
+Use **Profiles → Add profile → Trojan** on a signed test build. Enter a DNS name, an IPv4 address or an IPv6 address, a port, a password and one to three DNS resolvers distinct from the server. Supply a TLS name for a numeric server or to override the DNS name. The client uses the bundled Mozilla roots. It does not accept a custom CA from the profile. The library and the VPN configuration contain an opaque reference. The TLS name and password are in a separate Keychain item bound to that reference, the profile ID, revision, server, port and ordered DNS list. Each worker must read the item again. A locked or revoked item stops startup. Delete the profile to revoke its credentials. To change credentials for a local profile, create a new profile.
 
 The packet engine sends TCP and UDP, including DNS, over Trojan TLS. It does not start a local listener. Neither engine readiness nor the VPN status confirms authentication. Release builds reject Trojan startup, including requests from iOS Settings.
 
@@ -114,7 +131,7 @@ If iOS cannot read the VPN configuration, reload it in Settings. Remove duplicat
 
 ## Diagnostics and privacy
 
-The system VPN status indicates the state of the tunnel. It does not guarantee internet access. **Check server** sends a SOCKS5 greeting. **Check DNS through SOCKS5** also asks the proxy to connect to the configured DNS server on TCP port 53 and sends a root SOA query through its UDP relay. The results apply to that proxy and resolver. These checks do not test the system VPN route. The app discards results when the profile, session or network changes.
+The system VPN status indicates the state of the tunnel. It does not guarantee internet access. **Check server** sends a SOCKS5 greeting. **Check DNS through SOCKS5** also asks the proxy to connect to the configured DNS server on TCP port 53 and sends a root SOA query through its UDP relay. If the UDP query fails, the check tries the next resolver. It stops after a valid answer. Results show the last attempt. This check does not change the active resolver. These checks do not test the system VPN route. The app discards results when the profile, session or network changes.
 
 **Resolve server address** uses the system resolver after you tap Resolve. Select an address to inspect its host route when the resolver returns multiple candidates. This selection applies only to the diagnostic. It does not install a route or set a VPN preference.
 
@@ -122,9 +139,9 @@ The system VPN status indicates the state of the tunnel. It does not guarantee i
 
 **Current tunnel failures** shows the time, latest reason and total count for each category since the last engine start. UDP reasons include a denied association, a relay address mismatch, setup timeout, other setup errors and loss of the control connection. A path change can restart the worker and reset these values.
 
-The extension observes up to 128 outstanding single-question UDP requests to the configured IPv4 or IPv6 resolver on port 53. It sends no probes. It uses a short-lived question hash to match replies. A timeout means no matching reply was observed within five seconds of the last accepted write. A local UDP failure can also cause this symptom. The extension reports SERVFAIL and REFUSED only for unambiguous replies with no answer or authority records and at most one EDNS(0) OPT record. It does not inspect encrypted DNS.
+The extension observes up to 128 outstanding single-question UDP requests to the active IPv4 or IPv6 resolver on port 53. It sends no probes. It uses a short-lived question hash to match replies. A timeout means no matching reply was observed within five seconds of the first accepted write for a list or the last accepted write for a single resolver. A local UDP failure can also cause this symptom. The extension reports SERVFAIL and REFUSED only for unambiguous replies with no answer or authority records and at most one EDNS(0) OPT record. It does not inspect encrypted DNS.
 
-Packet counters measure local transfers. Queue drops refer to the current worker. The share sheet exports network type, connection state, available counters, measurements and fixed failure labels. It omits worker IDs, event times, profile names, addresses, DNS questions and subscription links. Open Settings to read the privacy policy and license offline.
+Packet counters measure local transfers. Queue drops refer to the current worker. The share sheet exports network type, connection state, available counters, resolver positions, measurements and fixed failure labels. It omits worker IDs, event times, profile names, addresses, DNS questions and subscription links. Open Settings to read the privacy policy and license offline.
 
 ## Packet and stream tests
 
@@ -136,4 +153,4 @@ After bootstrap, set `RIPDPI_IOS_SIMULATOR` to the test iPhone simulator UUID an
 
 ## Upstream materials
 
-RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/64b33c22224173387a1ad5f5b6a0fbc99a0c0001/LICENSING.md).
+RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/f59e2eb513b4c032fd63687f2acded54fce28578/LICENSING.md).
