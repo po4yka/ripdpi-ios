@@ -26,11 +26,13 @@ final class DiagnosticsTests: XCTestCase {
         let host = await ServerCheck.run(server: "example.invalid", port: 1080)
         XCTAssertEqual(host, ServerCheck(.unavailable))
         for (server, dns) in [("192.0.2.53", "192.0.2.53"), ("64:ff9b::c000:235", "192.0.2.53"),
-                              ("192.0.2.53", "64:ff9b::c000:235"), ("2001:db8::53", "2001:DB8:0:0::53")] {
+                              ("192.0.2.53", "64:ff9b::c000:235"), ("2001:db8::53", "2001:DB8:0:0::53"),
+                              ("192.0.2.53", "2001:db8::1,64:ff9b::c000:235")] {
             let result = await ServerCheck.run(server: server, port: 1080, dns: dns, includeDNS: false)
             XCTAssertEqual(result, ServerCheck(.unavailable))
         }
-        for dns in ["::", "::1", "fe80::1%1", "ff02::1", "[2001:db8::53]", "dns.example"] {
+        for dns in ["::", "::1", "fe80::1%1", "ff02::1", "[2001:db8::53]", "dns.example",
+                    "192.0.2.53,::1", "192.0.2.53,64:ff9b::c000:235"] {
             let result = await ServerCheck.run(server: "127.0.0.1", port: 1080, dns: dns, includeDNS: true)
             XCTAssertEqual(result, ServerCheck(.unavailable))
         }
@@ -69,7 +71,8 @@ final class DiagnosticsTests: XCTestCase {
     func testWorkerEventsAreIndependentOfManualChecksAndRedacted() throws {
         let sample = """
         {"receivedBytes":10,"sentBytes":15,"receivedPackets":1,"sentPackets":2,"reconnects":3,
-         "workerID":99887766,"udpFailure":{"code":2,"atMillis":1700000000000,"count":4},
+         "workerID":99887766,"dnsResolverIndex":1,"dnsSwitches":7,
+         "udpFailure":{"code":2,"atMillis":1700000000000,"count":4},
          "dnsFailure":{"code":7,"atMillis":1700000000123,"count":1,"message":"secret.example"}}
         """
         let stats = try JSONDecoder().decode(TunnelStats.self, from: Data(sample.utf8))
@@ -77,12 +80,22 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(stats.lastDNSFailure?.reason, .serverFailure)
         var check = ServerCheck(.accepted)
         check.associate = .accepted
+        check.dnsAttempt = 3
         let report = DiagnosticsView.report(link: .wifi, connected: true, check: check, stats: stats)
         XCTAssertTrue(report.contains("socks5_udp=accepted"))
+        XCTAssertTrue(report.contains("socks5_dns_attempt=3"))
+        XCTAssertTrue(report.contains("tunnel_dns_resolver=2\ntunnel_dns_switches=7"))
         XCTAssertTrue(report.hasSuffix("tunnel_udp=relayMismatch\ntunnel_udp_failures=4\ntunnel_dns=serverFailure\ntunnel_dns_failures=1"))
         for secret in ["99887766", "1700000000", "secret.example"] { XCTAssertFalse(report.contains(secret)) }
         for status: Bool? in [nil, false] {
             XCTAssertFalse(DiagnosticsView.report(link: .wifi, connected: status, check: nil, stats: stats).contains("tunnel_"))
+        }
+        var invalid = stats
+        for index in [Int.min, -1, 3, Int.max] {
+            invalid.dnsResolverIndex = index
+            let redacted = DiagnosticsView.report(link: .wifi, connected: true, check: nil, stats: invalid)
+            XCTAssertFalse(redacted.contains("tunnel_dns_resolver="))
+            XCTAssertFalse(redacted.contains("tunnel_dns_switches="))
         }
     }
 
@@ -160,6 +173,36 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(result.connect, .accepted)
         XCTAssertEqual(result.associate, .accepted)
         XCTAssertEqual(result.dns, .accepted)
+        XCTAssertNil(result.dnsAttempt)
+    }
+
+    func testDNSCheckUsesTheFirstUsableUDPReplyAndReportsItsTCPResult() async throws {
+        let first = try await dnsExchange(.success, backups: [.servfail])
+        XCTAssertEqual(first.dnsAttempt, 1)
+        XCTAssertEqual(first.dns, .accepted)
+        let second = try await dnsExchange(.servfail, backups: [.tcpRefused, .success], attempts: 2)
+        XCTAssertEqual(second.dnsAttempt, 2)
+        XCTAssertEqual(second.connect, .denied)
+        XCTAssertEqual(second.associate, .accepted)
+        XCTAssertEqual(second.dns, .accepted)
+        let third = try await dnsExchange(.silent, ipv6: true, ipv6DNS: true, backups: [.wrongID, .success], attempts: 3)
+        XCTAssertEqual(third.dnsAttempt, 3)
+        XCTAssertEqual(third.dns, .accepted)
+    }
+
+    func testDNSCheckStopsAfterAllResolversFailOrAnAssociationIsUnsafe() async throws {
+        let exhausted = try await dnsExchange(.wrongPort, backups: [.servfail], attempts: 2)
+        XCTAssertEqual(exhausted.dnsAttempt, 2)
+        XCTAssertEqual(exhausted.dns, .dnsFailure)
+        let mismatch = try await dnsExchange(.otherRelay, backups: [.success])
+        XCTAssertEqual(mismatch.dnsAttempt, 1)
+        XCTAssertEqual(mismatch.associate, .relayMismatch)
+        XCTAssertNil(mismatch.dns)
+    }
+
+    func testCancellationDuringDNSDoesNotStartAnotherAttempt() async throws {
+        let cancelled = try await dnsSequence([.silent, .success], attempts: 1, cancel: true)
+        XCTAssertNil(cancelled)
     }
 
     func testIPv6ProxyUsesMatchingUDPRelayAndKeepsIPv4DNSDestination() async throws {
@@ -235,10 +278,17 @@ final class DiagnosticsTests: XCTestCase {
     private enum RouteReply {
         case success, tcpRefused, udpDenied, otherRelay, invalidIPv6Alias, wrongResolver, wrongID, truncatedAnswer, truncatedRecord, servfail
         case expandedUnspecified, closedControl, unexpectedControl, wrongAnswerCount, overlongLabel, cyclicPointer, extraSOAByte
-        case wrongPort, wrongFamily
+        case wrongPort, wrongFamily, silent
     }
 
-    private func dnsExchange(_ mode: RouteReply, ipv6: Bool = false, ipv6DNS: Bool = false) async throws -> ServerCheck {
+    private func dnsExchange(_ mode: RouteReply, ipv6: Bool = false, ipv6DNS: Bool = false,
+                             backups: [RouteReply] = [], attempts: Int = 1) async throws -> ServerCheck {
+        let result = try await dnsSequence([mode] + backups, attempts: attempts, ipv6: ipv6, ipv6DNS: ipv6DNS)
+        return try XCTUnwrap(result)
+    }
+
+    private func dnsSequence(_ modes: [RouteReply], attempts: Int, ipv6: Bool = false, ipv6DNS: Bool = false,
+                             cancel: Bool = false) async throws -> ServerCheck? {
         let queue = DispatchQueue(label: "diagnostics.dns")
         let local = NWEndpoint.hostPort(host: ipv6 ? .ipv6(.loopback) : .ipv4(.loopback), port: .any)
         let tcp = NWParameters.tcp
@@ -251,11 +301,17 @@ final class DiagnosticsTests: XCTestCase {
         let ready = expectation(description: "SOCKS5 and UDP relay ready")
         ready.expectedFulfillmentCount = 2
         let commands = expectation(description: "CONNECT and ASSOCIATE received")
-        commands.expectedFulfillmentCount = 2
-        let resolver = ipv6DNS
-            ? Data([4, 0x20, 0x01, 0x0d, 0xb8]) + Data(count: 11) + Data([0x53, 0, 53])
-            : Data([1, 192, 0, 2, 53, 0, 53])
-        let envelope = Data([0, 0, 0]) + resolver
+        commands.expectedFulfillmentCount = attempts * 2
+        let waiting = cancel ? expectation(description: "First UDP request received") : nil
+        let v4 = ("192.0.2.53", Data([1, 192, 0, 2, 53, 0, 53]))
+        let v6 = ("2001:DB8:0:0::53", Data([4, 0x20, 0x01, 0x0d, 0xb8]) + Data(count: 11) + Data([0x53, 0, 53]))
+        let resolvers = [ipv6DNS ? v6 : v4, ipv6DNS ? v4 : v6,
+                         ("192.0.2.54", Data([1, 192, 0, 2, 54, 0, 53]))].prefix(modes.count)
+        final class SequenceState {
+            var control = 0
+            var queries = 0
+        }
+        let state = SequenceState()
         for listener in [control, relay] {
             listener.stateUpdateHandler = { state in
                 if case .ready = state { ready.fulfill() }
@@ -264,12 +320,22 @@ final class DiagnosticsTests: XCTestCase {
         }
 
         relay.newConnectionHandler = { connection in
+            let index = state.queries
+            guard index < attempts else { connection.cancel(); return XCTFail("Unexpected DNS query") }
+            state.queries += 1
+            let envelope = Data([0, 0, 0]) + resolvers[index].1
+            let mode = modes[index]
             connection.start(queue: queue)
             connection.receiveMessage { data, _, _, error in
                 XCTAssertNil(error)
                 guard let data, data.count == envelope.count + 17 else { return XCTFail("Invalid DNS datagram") }
                 XCTAssertEqual(data.prefix(envelope.count), envelope)
                 XCTAssertEqual(data.suffix(15), Data([1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 1]))
+                if mode == .silent {
+                    waiting?.fulfill()
+                    connection.cancel()
+                    return
+                }
                 var response = data
                 response[envelope.count + 2] = 0x81
                 response[envelope.count + 3] = mode == .servfail ? 0x82 : 0x80
@@ -300,6 +366,11 @@ final class DiagnosticsTests: XCTestCase {
         }
 
         control.newConnectionHandler = { connection in
+            let index = state.control / 2
+            guard index < attempts else { connection.cancel(); return XCTFail("Unexpected SOCKS connection") }
+            state.control += 1
+            let resolver = resolvers[index].1
+            let mode = modes[index]
             connection.start(queue: queue)
             connection.receive(minimumIncompleteLength: 3, maximumLength: 3) { bytes, _, _, _ in
                 XCTAssertEqual(bytes, Data([5, 1, 0]))
@@ -353,10 +424,18 @@ final class DiagnosticsTests: XCTestCase {
         control.start(queue: queue)
         await fulfillment(of: [ready], timeout: 5)
         let port = try XCTUnwrap(control.port)
-        let check = await ServerCheck.run(server: ipv6 ? "::1" : "127.0.0.1", port: Int(port.rawValue),
-                                         dns: ipv6DNS ? "2001:DB8:0:0::53" : "192.0.2.53", includeDNS: true)
+        let check = Task {
+            await ServerCheck.run(server: ipv6 ? "::1" : "127.0.0.1", port: Int(port.rawValue),
+                                  dns: resolvers.map { $0.0 }.joined(separator: ","), includeDNS: true,
+                                  timeout: modes.contains(.silent) && !cancel ? .seconds(1) : .seconds(6))
+        }
+        if let waiting {
+            await fulfillment(of: [waiting], timeout: 5)
+            check.cancel()
+        }
+        let result = await check.value
         await fulfillment(of: [commands], timeout: 5)
-        return try XCTUnwrap(check)
+        return result
     }
 
     private func exchange(reply: [UInt8]?, cancel: Bool = false) async throws -> ServerCheck? {

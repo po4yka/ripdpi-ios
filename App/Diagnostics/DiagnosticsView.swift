@@ -54,6 +54,14 @@ extension WorkerFailure.Reason {
     }
 }
 
+private extension TunnelStats {
+    var activeDNS: (number: Int, switches: UInt64)? {
+        guard (workerID ?? 0) > 0, let dnsResolverIndex, (0..<3).contains(dnsResolverIndex),
+              let dnsSwitches else { return nil }
+        return (dnsResolverIndex + 1, dnsSwitches)
+    }
+}
+
 struct DiagnosticCheckState {
     struct Request: Equatable {
         let id = UUID()
@@ -227,6 +235,9 @@ struct DiagnosticsView: View {
                 if let ms = result.milliseconds {
                     LabeledContent("Handshake time") { Text("\(ms) ms").monospacedDigit() }
                 }
+                if let attempt = result.dnsAttempt {
+                    LabeledContent("Last DNS tested", value: attempt.formatted())
+                }
                 if let connect = result.connect {
                     LabeledContent("TCP to DNS") { Text(connect.title) }
                 }
@@ -248,13 +259,16 @@ struct DiagnosticsView: View {
                 Button { check.start(includeDNS: false) } label: {
                     Label("Check server", systemImage: "waveform.path.ecg")
                 }
-                LabeledContent("DNS", value: profile.dns).privacySensitive()
+                LabeledContent("DNS", value: Profile.displayDNS(profile.dns)).privacySensitive()
                 Button { check.start(includeDNS: true) } label: {
                     Label("Check DNS through SOCKS5", systemImage: "network")
                 }
             }
         } footer: {
             Text("The server check sends only a SOCKS5 greeting. The DNS check also asks the proxy to connect to your resolver on TCP port 53 and sends a root SOA query through its UDP relay. Neither check tests the system VPN route.")
+            if profile.dns.contains(",") {
+                Text("The DNS check tries resolvers in order until one returns a usable UDP answer. The results show the last attempt.")
+            }
         }
     }
 
@@ -264,6 +278,10 @@ struct DiagnosticsView: View {
         LabeledContent("Packets received", value: stats.receivedPackets.formatted())
         LabeledContent("Packets sent", value: stats.sentPackets.formatted())
         LabeledContent("Path reconnects", value: stats.reconnects.formatted())
+        if let active = stats.activeDNS {
+            LabeledContent("Active DNS", value: active.number.formatted())
+            LabeledContent("DNS switches", value: active.switches.formatted())
+        }
         if let drops = stats.queueDrops {
             LabeledContent("Queue drops since restart", value: drops.formatted())
         }
@@ -287,6 +305,7 @@ struct DiagnosticsView: View {
             if let tcp = check.connect { lines.append("socks5_tcp_dns=\(tcp.rawValue)") }
             if let udp = check.associate { lines.append("socks5_udp=\(udp.rawValue)") }
             if let dns = check.dns { lines.append("socks5_dns=\(dns.rawValue)") }
+            if let attempt = check.dnsAttempt { lines.append("socks5_dns_attempt=\(attempt)") }
         }
         if connected == true, let stats {
             lines += [
@@ -297,6 +316,9 @@ struct DiagnosticsView: View {
             if let drops = stats.queueDrops { lines.append("queue_drops=\(drops)") }
             if let stale = stats.stalePackets { lines.append("stale_packets=\(stale)") }
             if let failures = stats.stopFailures { lines.append("stop_failures=\(failures)") }
+            if let active = stats.activeDNS {
+                lines += ["tunnel_dns_resolver=\(active.number)", "tunnel_dns_switches=\(active.switches)"]
+            }
             if let udp = stats.lastUDPFailure {
                 lines += ["tunnel_udp=\(udp.reason)", "tunnel_udp_failures=\(udp.count)"]
             }

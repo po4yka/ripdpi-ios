@@ -12,13 +12,14 @@ struct ServerCheck: Equatable, Sendable {
     var connect: Outcome?
     var associate: Outcome?
     var dns: Outcome?
+    var dnsAttempt: Int?
 
     init(_ outcome: Outcome, milliseconds: Int? = nil) {
         self.outcome = outcome
         self.milliseconds = milliseconds
     }
 
-    // Always exclude the configured resolver from address selection. An ordinary check ends at the greeting.
+    // Exclude all configured resolvers before selecting the server for the whole check.
     static func run(server: String, port: Int, dns: String? = nil, includeDNS: Bool = false,
                     timeout: Duration = .seconds(6)) async -> ServerCheck? {
         guard !Task.isCancelled else { return nil }
@@ -44,6 +45,20 @@ struct ServerCheck: Equatable, Sendable {
         } else { return ServerCheck(.unavailable) }
 
         let probe = SOCKSProbe(server: ip, port: endpoint, timeout: timeout)
+        guard includeDNS, let resolver else { return await attempt(probe, resolver: nil) }
+        let resolvers = resolver.components(separatedBy: ",")
+        var last: ServerCheck?
+        for (index, address) in resolvers.enumerated() {
+            guard var result = await attempt(probe, resolver: address) else { return nil }
+            if resolvers.count > 1, result.connect != nil { result.dnsAttempt = index + 1 }
+            last = result
+            guard let dns = result.dns, dns != .accepted else { break }
+        }
+        return Task.isCancelled ? nil : last
+    }
+
+    private static func attempt(_ probe: SOCKSProbe, resolver: String?) async -> ServerCheck? {
+        guard !Task.isCancelled else { return nil }
         let control = probe.openControl()
         defer { control.cancel() }
         let start = ContinuousClock.now
@@ -52,7 +67,7 @@ struct ServerCheck: Equatable, Sendable {
         let elapsed = start.duration(to: .now).components
         let ms = Int(elapsed.seconds * 1_000 + elapsed.attoseconds / 1_000_000_000_000_000)
         var result = ServerCheck(greeting, milliseconds: greeting == .accepted || greeting == .rejected ? ms : nil)
-        guard greeting == .accepted, includeDNS, let resolver else { return result }
+        guard greeting == .accepted, let resolver else { return result }
         guard let destination = SOCKSProbe.dnsDestination(resolver) else { return ServerCheck(.unavailable) }
 
         result.connect = await probe.check(control) { try await probe.connect(control, to: destination) }
@@ -69,7 +84,7 @@ struct ServerCheck: Equatable, Sendable {
             }
             guard !Task.isCancelled else { return nil }
             result.associate = .accepted
-            let datagrams = NWConnection(host: ip, port: relay, using: .udp)
+            let datagrams = NWConnection(host: probe.server, port: relay, using: .udp)
             datagrams.start(queue: .global(qos: .userInitiated))
             defer { datagrams.cancel() }
             result.dns = await probe.check(datagrams, watching: association) {
