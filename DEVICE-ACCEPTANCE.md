@@ -24,7 +24,7 @@ Use a controlled network, a test DNS resolver and an unauthenticated SOCKS5 serv
 | Update from 0.1.2, reload preferences, handle duplicates | The selected profile survives. Resolve duplicate configurations before connect. |
 | Start in Settings, close the host, reopen, lock and unlock | Check both sleep settings. The displayed state agrees with Settings. Traffic follows the active tunnel while the host is closed. |
 | Cancel immediately, stop during setup, reconnect and stop | The tunnel stops. A later start works. An unexpected startup failure retains its reason. |
-| Controlled TCP, UDP, DNS A and AAAA, IPv4 and IPv6, MTU and fragments | Confirm traffic at the proxy and destination. Check the resolver independently. Record IPv6-only and NAT64 results separately because the proxy address is numeric IPv4. |
+| Controlled TCP, UDP, DNS A and AAAA, IPv4 and IPv6, MTU and fragments | Confirm traffic at the proxy and destination. Check the resolver independently. Record IPv6-only and NAT64 results separately. |
 | Wi-Fi to cellular and back, another Wi-Fi network, airplane mode, captive portal | Check loss, recovery and Stop during recovery. Old observations disappear when the worker changes. Verify the actual route again. |
 | Refuse CONNECT, reject UDP ASSOCIATE, change relay IP, stall setup, send an invalid reply, drop control | Check TCP and UDP separately. Compare the worker observation with server logs. No datagram goes to a rejected relay. |
 | Drop the DNS reply, return SERVFAIL, REFUSED and NXDOMAIN, delay an old reply across restart | Check the five-second observation window. NXDOMAIN does not count as a failure. No old reply changes the new session. |
@@ -37,6 +37,34 @@ Use the same device, route, payload and thermal conditions for comparison. Run 3
 Use Instruments on the extension to measure idle and peak physical footprint, energy and open descriptors. Compare idle values before and after the run. Record queue drops per worker, discarded packets, failed stops and unexpected terminations. Measure throughput with a file of known size on a controlled HTTPS endpoint without redirects or compression. Divide payload bytes by elapsed seconds. Compare with the direct test on the same network.
 
 Investigate crashes, sustained resource growth, lost Stop requests and unexpected routing before release. Set resource budgets from device measurements. Simulator process memory and loopback throughput cannot establish device limits. Remove only the test configuration when finished.
+
+## Signed checks for build 9
+
+1. Set an IPv6 resolver as the default. Save a profile, import a QR code and
+   refresh a subscription. Check the resolver after restart and profile changes.
+2. Test all four combinations of IPv4 and IPv6 servers and resolvers. Check
+   SOCKS5 and Debug Trojan separately. Confirm that only the server has an
+   excluded route. Check the source of DNS traffic at the controlled resolver.
+3. Return the resolver address and a usable server in the same lookup. Repeat
+   with a NAT64 alias. Verify that the tunnel excludes only the usable server.
+4. Compare the manual SOCKS5 check with the relay logs. Check DNS timeouts,
+   SERVFAIL and REFUSED inside the tunnel, then switch to an IPv4 resolver.
+   Confirm that the new session has no observations from the previous one.
+
+## Local reference for build 9
+
+Xcode 27.3 built the unsigned Release app and both extensions with RIPDPI
+`64b33c22224173387a1ad5f5b6a0fbc99a0c0001` and ripdpi-network
+`9fcadb002386296f20e780cc79e7daae43a8330c`. On the iPhone 18 Pro simulator
+with iOS 27.3, 158 distinct tests in the affected app suites, 7 UI tests and
+42 archive tests passed. The Rust packet engine exchanged DNS packets with
+local SOCKS5 test servers for all four server and resolver address family
+combinations. The worker reported SERVFAIL from the IPv6 resolver.
+
+In a separate local check on macOS, the Rust C API sent a DNS query for an
+IPv6 destination through Trojan TLS on IPv4 and IPv6 loopback. The engine
+discarded a reply from another IPv6 address and returned the expected answer.
+Signed VPN routing and real network transitions still need device tests.
 
 ## Signed checks for build 8
 
