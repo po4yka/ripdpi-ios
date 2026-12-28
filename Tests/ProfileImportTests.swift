@@ -158,6 +158,38 @@ final class ProfileImportTests: XCTestCase {
         XCTAssertEqual(changed.map(\.revision), initial.map { $0.revision + 1 })
     }
 
+    func testResolverListPreservesPriorityAcrossManualEntryAndImport() throws {
+        let input = "2001:DB8::53, 192.0.2.53 ,2001:db8::54"
+        let expected = "2001:db8::53,192.0.2.53,2001:db8::54"
+        let manual = try ProfileImport.validate(Profile(name: "Manual", server: "proxy.example", port: 1080, dns: input))
+        XCTAssertEqual(manual.dns, expected)
+        XCTAssertEqual(Profile.displayDNS(manual.dns), "2001:db8::53, 192.0.2.53, 2001:db8::54")
+        let outbound = #"{"outbounds":[{"type":"socks","server":"192.0.2.9","server_port":1080}]}"#
+        XCTAssertEqual(try parse(outbound, resolver: input).first?.dns, expected)
+        let source = UUID()
+        let data = Data(link.utf8)
+        let saved = try ProfileImport.batch(data, dns: input, source: source).profiles
+        let same = try ProfileImport.batch(data, dns: expected, source: source, previous: saved).profiles
+        XCTAssertEqual(saved, same)
+        let ordered = "192.0.2.53,2001:db8::53,2001:db8::54"
+        let changed = try ProfileImport.batch(data, dns: ordered, source: source, previous: same).profiles
+        XCTAssertEqual(changed.map(\.id), saved.map(\.id))
+        XCTAssertEqual(changed.map(\.dns), [ordered])
+        XCTAssertEqual(changed.map(\.revision), saved.map { $0.revision + 1 })
+    }
+
+    func testInvalidFallbackRejectsEntireImport() {
+        let mixed = link + "\nsocks5://192.0.2.8:1080"
+        for resolvers in ["192.0.2.53,192.0.2.8", "192.0.2.53,64:ff9b::c000:208",
+                          "2001:db8::53,2001:0DB8::53", "192.0.2.53,64:ff9b::c000:235",
+                          "192.0.2.53,,192.0.2.54", "192.0.2.53,127.0.0.1",
+                          "192.0.2.53,192.0.2.54,192.0.2.55,192.0.2.56"] {
+            XCTAssertThrowsError(try parse(mixed, resolver: resolvers), resolvers) {
+                XCTAssertEqual($0 as? ProfileImportError, .invalidDNS)
+            }
+        }
+    }
+
     func testIPv6RejectsAmbiguousLinksUnsafeAddressesAndResolverCollisions() {
         for endpoint in ["2001:db8::5:1080", "[2001:db8::5]1080", "[2001:db8::5]:1080:10",
                          "[2001:db8::5]:01080", "[2001:db8::5]:65536", "[2001:db8::5]:0",

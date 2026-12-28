@@ -24,9 +24,9 @@ struct SettingsView: View {
             }
             Section {
                 LabeledContent("Default DNS") {
-                    TextField("IPv4 or IPv6 address", text: $dns)
+                    TextField("IPv4 or IPv6 addresses", text: $dns)
                         .autocorrectionDisabled()
-                        .keyboardType(.URL).textInputAutocapitalization(.never)
+                        .keyboardType(.asciiCapable).textInputAutocapitalization(.never)
                         .multilineTextAlignment(.trailing)
                         .accessibilityIdentifier("defaultDNS")
                 }
@@ -41,7 +41,10 @@ struct SettingsView: View {
                     .disabled(value == nil)
                 }
             } footer: {
-                Text("Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile.")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Enter up to three IPv4 or IPv6 addresses, separated by commas. The VPN switches to the next DNS server if the current one fails.")
+                    Text("Applies to new profiles and subscriptions. Leave empty to enter DNS for each profile.")
+                }
             }
             Section {
                 Toggle("Disconnect on sleep", isOn: $disconnectOnSleep)
@@ -98,7 +101,7 @@ struct VPNSettingsSection: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(item.name).font(.headline)
                             if let profile = item.installed {
-                                Text(verbatim: "\(Profile.endpoint(profile.server, Int(profile.port))) · DNS \(profile.dns)")
+                                Text(verbatim: "\(Profile.endpoint(profile.server, Int(profile.port))) · DNS \(Profile.displayDNS(profile.dns))")
                                     .monospacedDigit().font(.subheadline)
                             } else {
                                 Text("Invalid VPN configuration").foregroundStyle(.secondary)

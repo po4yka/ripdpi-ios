@@ -1,6 +1,7 @@
 "%@:%@" = "%@:%@";
 "%lld ms" = "%lld ms";
 "Accepted" = "Accepted";
+"Active DNS" = "Active DNS";
 "Add" = "Add";
 "Add profile" = "Add profile";
 "Add subscription" = "Add subscription";
@@ -55,12 +56,13 @@
 "Counters measure transfers between iOS and the local engine." = "Counters measure transfers between iOS and the local engine.";
 "Current tunnel failures" = "Current tunnel failures";
 "DNS" = "DNS";
-"DNS server address" = "DNS server address";
+"DNS server addresses" = "DNS server addresses";
 "DNS failures" = "DNS failures";
 "DNS over UDP" = "DNS over UDP";
 "DNS query refused (REFUSED)" = "DNS query refused (REFUSED)";
 "DNS server failure (SERVFAIL)" = "DNS server failure (SERVFAIL)";
 "Dark" = "Dark";
+"DNS switches" = "DNS switches";
 "Default DNS" = "Default DNS";
 "Delete" = "Delete";
 "Delete from this iPhone?" = "Delete from this iPhone?";
@@ -85,11 +87,12 @@
 "Enter a name of up to 80 characters." = "Enter a name of up to 80 characters.";
 "Enter a port from 1 to 65535." = "Enter a port from 1 to 65535.";
 "Enter a valid HTTPS URL and 1 to 4096 bytes of expected text." = "Enter a valid HTTPS URL and 1 to 4096 bytes of expected text.";
-"Enter a valid IPv4 or IPv6 DNS address that differs from the server address." = "Enter a valid IPv4 or IPv6 DNS address that differs from the server address.";
+"Enter one to three distinct DNS addresses. Separate them with commas and omit the proxy address." = "Enter one to three distinct DNS addresses. Separate them with commas and omit the proxy address.";
 "Enter a valid IPv6 server address. Use brackets in links." = "Enter a valid IPv6 server address. Use brackets in links.";
 "Enter a valid server name or IP address." = "Enter a valid server name or IP address.";
 "Enter an HTTPS URL without credentials or a fragment." = "Enter an HTTPS URL without credentials or a fragment.";
 "Enter one DNS name in ASCII or an IP address without a port." = "Enter one DNS name in ASCII or an IP address without a port.";
+"Enter up to three IPv4 or IPv6 addresses, separated by commas. The VPN switches to the next DNS server if the current one fails." = "Enter up to three IPv4 or IPv6 addresses, separated by commas. The VPN switches to the next DNS server if the current one fails.";
 "Ethernet" = "Ethernet";
 "Expected text" = "Expected text";
 "Extension memory" = "Extension memory";
@@ -97,7 +100,7 @@
 "HTTPS URL without query parameters" = "HTTPS URL without query parameters";
 "HTTPS subscription URL" = "HTTPS subscription URL";
 "Handshake time" = "Handshake time";
-"IPv4 or IPv6 address" = "IPv4 or IPv6 address";
+"IPv4 or IPv6 addresses" = "IPv4 or IPv6 addresses";
 "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh." = "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh.";
 "Import profiles" = "Import profiles";
 "In use" = "In use";
@@ -105,6 +108,7 @@
 "Installed setting" = "Installed setting";
 "Invalid VPN configuration" = "Invalid VPN configuration";
 "Invalid reply" = "Invalid reply";
+"Last DNS tested" = "Last DNS tested";
 "Last check" = "Last check";
 "Last server check" = "Last server check";
 "Last update: %@" = "Last update: %@";
@@ -216,6 +220,7 @@
 "TCP to DNS" = "TCP to DNS";
 "TLS server name or password changed." = "TLS server name or password changed.";
 "TLS server name" = "TLS server name";
+"The DNS check tries resolvers in order until one returns a usable UDP answer. The results show the last attempt." = "The DNS check tries resolvers in order until one returns a usable UDP answer. The results show the last attempt.";
 "The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust." = "The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust.";
 "The VPN configuration changed. Select the profile again." = "The VPN configuration changed. Select the profile again.";
 "The VPN configuration is unavailable." = "The VPN configuration is unavailable.";
@@ -284,7 +289,7 @@
 "Version" = "Version";
 "Wait for the VPN settings to finish updating." = "Wait for the VPN settings to finish updating.";
 "When DNS returns several usable addresses, RIPDPI may test TCP connections to them before it starts the VPN or checks the server. These tests send no passwords or app data. The VPN excludes only the selected server address from its routes." = "When DNS returns several usable addresses, RIPDPI may test TCP connections to them before it starts the VPN or checks the server. These tests send no passwords or app data. The VPN excludes only the selected server address from its routes.";
-"When you import or refresh a subscription, the provider receives the URL and your network address. This includes daily requests if you enable automatic refresh. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy." = "When you import or refresh a subscription, the provider receives the URL and your network address. This includes daily requests if you enable automatic refresh. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy.";
+"When you import or refresh a subscription, the provider receives the URL and your network address. This includes daily requests if you enable automatic refresh. The server check contacts the selected proxy. The optional DNS check tries the configured resolvers through the proxy. If the VPN switches resolvers, the next resolver receives subsequent queries." = "When you import or refresh a subscription, the provider receives the URL and your network address. This includes daily requests if you enable automatic refresh. The server check contacts the selected proxy. The optional DNS check tries the configured resolvers through the proxy. If the VPN switches resolvers, the next resolver receives subsequent queries.";
 "Wi-Fi" = "Wi-Fi";
 "Your saved profiles and subscriptions will remain on this device." = "Your saved profiles and subscriptions will remain on this device.";
 "iOS has a different version" = "iOS has a different version";

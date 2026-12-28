@@ -16,7 +16,7 @@ enum ProfileImportError: String, LocalizedError {
         case .hostname, .invalidAddress: String(localized: "Enter a valid server name or IP address.")
         case .ipv6: String(localized: "Enter a valid IPv6 server address. Use brackets in links.")
         case .missingTLSName: String(localized: "Specify a TLS server name in the Trojan link for an IPv6 address.")
-        case .invalidDNS: String(localized: "Enter a valid IPv4 or IPv6 DNS address that differs from the server address.")
+        case .invalidDNS: String(localized: "Enter one to three distinct DNS addresses. Separate them with commas and omit the proxy address.")
         case .invalidPort: String(localized: "Enter a port from 1 to 65535.")
         case .duplicateEndpoint: String(localized: "The import contains the same server and port more than once.")
         }

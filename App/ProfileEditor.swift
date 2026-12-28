@@ -187,7 +187,7 @@ struct ProfileEditor: View {
                 LabeledContent("Name", value: profile.name)
                 LabeledContent("Server name or IP address", value: profile.endpoint)
                 LabeledContent("TLS server name", value: tlsName)
-                LabeledContent("DNS", value: profile.dns)
+                LabeledContent("DNS", value: Profile.displayDNS(profile.dns))
                 if !review.conflicts(in: library.profiles).isEmpty {
                     Label("Another profile uses this server and port.", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
@@ -259,21 +259,22 @@ struct ProfileEditor: View {
             } else if let address = try? SubscriptionFeed.address(url) {
                 LabeledContent("Source", value: ProfileImport.displayHost(address)).privacySensitive()
             }
-            TextField("DNS server address", text: $dns)
-                .keyboardType(.URL).textInputAutocapitalization(.never)
+            TextField("DNS server addresses", text: $dns)
+                .keyboardType(.asciiCapable).textInputAutocapitalization(.never)
                 .autocorrectionDisabled().accessibilityIdentifier("dns")
         } footer: {
-            if case .manual = editor {
-                VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Enter up to three IPv4 or IPv6 addresses, separated by commas. The VPN switches to the next DNS server if the current one fails.")
+                if case .manual = editor {
                     Text(manualHint)
                     #if DEBUG
                     if trojan {
                         Text("Leave the TLS server name blank to use the server’s domain name.")
                     }
                     #endif
+                } else {
+                    Text("Review the profiles before saving. Downloading a subscription requires a separate confirmation.")
                 }
-            } else {
-                Text("Review the profiles before saving. Downloading a subscription requires a separate confirmation.")
             }
         }
     }

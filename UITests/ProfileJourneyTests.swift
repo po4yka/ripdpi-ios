@@ -232,12 +232,12 @@ final class ProfileJourneyTests: XCTestCase {
         app.buttons["saveProfile"].tap()
         XCTAssertTrue(app.staticTexts["editorError"].waitForExistence(timeout: 5))
         app.textFields["dns"].tap()
-        app.textFields["dns"].typeText("2001:db8::53")
+        app.textFields["dns"].typeText("2001:db8::53,192.0.2.53")
         app.buttons["saveProfile"].tap()
         let confirm = app.buttons["confirmProfile"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 6))
         XCTAssertTrue(app.navigationBars["Review changes"].exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "2001:db8::53")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "2001:db8::53, 192.0.2.53")).firstMatch.exists)
         let preview = XCTAttachment(screenshot: app.screenshot())
         preview.lifetime = .keepAlways
         add(preview)

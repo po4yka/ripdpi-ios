@@ -120,7 +120,7 @@ struct ImportReviewSections: View {
 
     private func endpoint(_ profile: Profile) -> some View {
         let transport = profile.transport == .trojan ? "Trojan" : "SOCKS5"
-        return Text(verbatim: "\(transport) · \(profile.endpoint) · DNS \(profile.dns)")
+        return Text(verbatim: "\(transport) · \(profile.endpoint) · DNS \(Profile.displayDNS(profile.dns))")
             .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
     }
 }

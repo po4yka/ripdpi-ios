@@ -1,6 +1,7 @@
 "%@:%@" = "%@:%@";
 "%lld ms" = "%lld мс";
 "Accepted" = "Сервер доступен";
+"Active DNS" = "Активный DNS";
 "Add" = "Добавить";
 "Add profile" = "Добавить профиль";
 "Add subscription" = "Добавить подписку";
@@ -55,12 +56,13 @@
 "Counters measure transfers between iOS and the local engine." = "Счётчики показывают объём данных между iOS и локальным движком.";
 "Current tunnel failures" = "Сбои текущего туннеля";
 "DNS" = "DNS";
-"DNS server address" = "Адрес DNS-сервера";
+"DNS server addresses" = "Адреса DNS-серверов";
 "DNS failures" = "Сбои DNS";
 "DNS over UDP" = "DNS через UDP";
 "DNS query refused (REFUSED)" = "DNS-сервер отклонил запрос (REFUSED)";
 "DNS server failure (SERVFAIL)" = "Ошибка DNS-сервера (SERVFAIL)";
 "Dark" = "Тёмное";
+"DNS switches" = "Переключения DNS";
 "Default DNS" = "DNS по умолчанию";
 "Delete" = "Удалить";
 "Delete from this iPhone?" = "Удалить с этого iPhone?";
@@ -85,11 +87,12 @@
 "Enter a name of up to 80 characters." = "Введите название длиной до 80 символов.";
 "Enter a port from 1 to 65535." = "Введите порт от 1 до 65535.";
 "Enter a valid HTTPS URL and 1 to 4096 bytes of expected text." = "Укажите корректный HTTPS-адрес и ожидаемый текст от 1 до 4096 байт.";
-"Enter a valid IPv4 or IPv6 DNS address that differs from the server address." = "Введите корректный IPv4- или IPv6-адрес DNS, отличный от адреса сервера.";
+"Enter one to three distinct DNS addresses. Separate them with commas and omit the proxy address." = "Укажите от одного до трёх разных адресов DNS через запятую. Не используйте адрес прокси.";
 "Enter a valid IPv6 server address. Use brackets in links." = "Введите корректный IPv6-адрес сервера. В ссылках заключайте адрес в квадратные скобки.";
 "Enter a valid server name or IP address." = "Введите корректное доменное имя или IP-адрес сервера.";
 "Enter an HTTPS URL without credentials or a fragment." = "Введите HTTPS-ссылку без логина, пароля и фрагмента после #.";
 "Enter one DNS name in ASCII or an IP address without a port." = "Введите одно DNS-имя в ASCII или IP-адрес без порта.";
+"Enter up to three IPv4 or IPv6 addresses, separated by commas. The VPN switches to the next DNS server if the current one fails." = "Укажите до трёх адресов IPv4 или IPv6 через запятую. При сбое VPN переключится на следующий DNS-сервер.";
 "Ethernet" = "Ethernet";
 "Expected text" = "Ожидаемый текст";
 "Extension memory" = "Память расширения";
@@ -97,7 +100,7 @@
 "HTTPS URL without query parameters" = "HTTPS-адрес без параметров запроса";
 "HTTPS subscription URL" = "HTTPS-ссылка подписки";
 "Handshake time" = "Время согласования";
-"IPv4 or IPv6 address" = "IPv4- или IPv6-адрес";
+"IPv4 or IPv6 addresses" = "Адреса IPv4 или IPv6";
 "Import SOCKS5 links, a Base64 list or sing-box SOCKS outbounds. The app contacts this URL only when you import or refresh." = "Поддерживаются ссылки SOCKS5, списки Base64 и серверы SOCKS из sing-box. Приложение обращается по ссылке только при импорте и обновлении.";
 "Import profiles" = "Импорт профилей";
 "In use" = "Используется";
@@ -105,6 +108,7 @@
 "Installed setting" = "В конфигурации VPN";
 "Invalid VPN configuration" = "Недействительная конфигурация VPN";
 "Invalid reply" = "Некорректный ответ";
+"Last DNS tested" = "Последний проверенный DNS";
 "Last check" = "Последняя проверка";
 "Last server check" = "Последняя проверка сервера";
 "Last update: %@" = "Последнее обновление: %@";
@@ -216,6 +220,7 @@
 "TCP to DNS" = "TCP до DNS-сервера";
 "TLS server name or password changed." = "Изменилось имя сервера TLS или пароль.";
 "TLS server name" = "Имя сервера TLS";
+"The DNS check tries resolvers in order until one returns a usable UDP answer. The results show the last attempt." = "Проверка идёт по порядку до первого корректного ответа DNS по UDP. Показан результат последней попытки.";
 "The Trojan server can see destinations. The DNS resolver receives domain queries. Use only services you trust." = "Сервер Trojan видит адреса назначения. DNS-сервер получает запросы доменных имён. Выбирайте только доверенные сервисы.";
 "The VPN configuration changed. Select the profile again." = "Конфигурация VPN изменилась. Выберите профиль ещё раз.";
 "The VPN configuration is unavailable." = "Конфигурация VPN недоступна.";
@@ -284,7 +289,7 @@
 "Version" = "Версия";
 "Wait for the VPN settings to finish updating." = "Дождитесь завершения обновления настроек VPN.";
 "When DNS returns several usable addresses, RIPDPI may test TCP connections to them before it starts the VPN or checks the server. These tests send no passwords or app data. The VPN excludes only the selected server address from its routes." = "Если DNS вернёт несколько подходящих адресов, RIPDPI может проверить TCP-соединения с ними перед запуском VPN или проверкой сервера. При этом RIPDPI не отправляет пароли и данные приложения. Из маршрутов VPN исключается только выбранный адрес сервера.";
-"When you import or refresh a subscription, the provider receives the URL and your network address. This includes daily requests if you enable automatic refresh. The server check contacts the selected proxy. The optional DNS check also tests the configured resolver through the proxy." = "При импорте или обновлении подписки поставщик получает URL и ваш сетевой адрес. Это относится и к ежедневным запросам, если включено автообновление. Проверка сервера обращается к выбранному прокси. Дополнительная проверка DNS тестирует выбранный резолвер через прокси.";
+"When you import or refresh a subscription, the provider receives the URL and your network address. This includes daily requests if you enable automatic refresh. The server check contacts the selected proxy. The optional DNS check tries the configured resolvers through the proxy. If the VPN switches resolvers, the next resolver receives subsequent queries." = "При импорте или обновлении подписки поставщик получает URL и ваш сетевой адрес. Это относится и к ежедневным запросам, если включено автообновление. Проверка сервера обращается к выбранному прокси. Дополнительная проверка DNS по очереди обращается к указанным DNS-серверам через прокси. Если VPN переключится на другой DNS-сервер, тот получит последующие запросы.";
 "Wi-Fi" = "Wi-Fi";
 "Your saved profiles and subscriptions will remain on this device." = "Сохранённые профили и подписки останутся на устройстве.";
 "iOS has a different version" = "В iOS установлена другая версия";

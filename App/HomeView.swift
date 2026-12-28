@@ -109,7 +109,7 @@ struct HomeView: View {
                             LabeledContent("SOCKS5", value: profile.endpoint)
                         }
                         Divider()
-                        LabeledContent("DNS", value: profile.dns)
+                        LabeledContent("DNS", value: Profile.displayDNS(profile.dns))
                     }
                     .monospacedDigit()
                     .privacySensitive()

@@ -275,6 +275,19 @@ final class TunnelTests: XCTestCase {
         XCTAssertNil(InstalledTunnel(config))
     }
 
+    func testInstalledResolverListKeepsOrderAndRejectsFallbackRouteConflicts() throws {
+        var saved = profile
+        saved.dns = "192.0.2.53,2001:db8::53"
+        let config = try InstalledTunnel.configuration(for: saved, disconnectOnSleep: false)
+        let installed = try XCTUnwrap(InstalledTunnel(config))
+        XCTAssertEqual(config.providerConfiguration?["dns"] as? String, saved.dns)
+        XCTAssertTrue(installed.matches(saved))
+        saved.dns = "2001:db8::53,192.0.2.53"
+        XCTAssertFalse(installed.matches(saved))
+        config.serverAddress = "2001:db8::53"
+        XCTAssertNil(InstalledTunnel(config))
+    }
+
     func testInvalidDNSCannotReplaceAnInstalledProfile() throws {
         var invalid = profile
         invalid.dns = invalid.server

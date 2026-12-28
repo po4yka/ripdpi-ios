@@ -69,6 +69,10 @@ struct Profile: Identifiable, Codable, Equatable {
         origin = subscriptionID == nil ? .manual : .subscription
     }
 
+    static func displayDNS(_ dns: String) -> String {
+        dns.replacingOccurrences(of: ",", with: ", ")
+    }
+
     static func validDNS(_ dns: String) -> Bool {
         ServerResolution.canonicalDNS(dns) == dns
     }

@@ -271,7 +271,7 @@ extension ProfileSecretStoreTests {
         try await library.load()
         var profile = self.profile
         profile.server = "relay.example"
-        profile.dns = "2001:db8::53"
+        profile.dns = "2001:db8::53,192.0.2.53"
         let credentials = TrojanSecret(serverName: "lab.example", password: UUID().uuidString)
         try await library.saveTrojan(profile, secret: credentials, credentials: store)
         let saved = try XCTUnwrap(library.selected)
@@ -284,7 +284,13 @@ extension ProfileSecretStoreTests {
         XCTAssertTrue(installed.matches(saved))
         XCTAssertEqual(installed.server, "relay.example")
         XCTAssertEqual(binding.server, "relay.example")
-        XCTAssertEqual(binding.dns, "2001:db8::53")
+        XCTAssertEqual(binding.dns, profile.dns)
+        for changedDNS in ["192.0.2.53,2001:db8::53", "2001:db8::53,192.0.2.54", "2001:db8::53"] {
+            var changed = saved
+            changed.dns = changedDNS
+            XCTAssertFalse(installed.matches(changed))
+            XCTAssertThrowsError(try reader.read(store.binding(for: changed)))
+        }
         var changedHost = saved
         changedHost.server = "other.example"
         XCTAssertFalse(installed.matches(changedHost))
