@@ -38,6 +38,18 @@ Use Instruments on the extension to measure idle and peak physical footprint, en
 
 Investigate crashes, sustained resource growth, lost Stop requests and unexpected routing before release. Set resource budgets from device measurements. Simulator process memory and loopback throughput cannot establish device limits. Remove only the test configuration when finished.
 
+## Signed checks for build 12
+
+Build 12 pins RIPDPI `420d20a2dda2c59f5dc681a6b46678db02c2560b`
+and ripdpi-network `v0.5.17` (`5e959d985d76cc9775a4ab9d47f48379f468d31a`).
+Repeat the build 11 checks with this engine.
+
+On a controlled network, drop the last client handshake flight for DoQ.
+Then drop an application packet after path MTU discovery. Check the UDP
+payload lengths in a capture at the resolver. With the default minimum
+MTU and a path that supports 1200 bytes, client retries must carry at
+least 1200 bytes. Check that the lookup completes after each loss.
+
 ## Signed checks for build 11
 
 1. Use a numeric proxy and a controlled resolver with a trusted certificate.

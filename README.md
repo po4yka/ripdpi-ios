@@ -1,6 +1,6 @@
 # RIPDPI for iOS
 
-An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/0fafd61471d2bc05ca364c1bde0ce83288786764/apple/RipdpiKit). It requires iOS 17 or later. The app and both extensions use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
+An iPhone client for the [RIPDPI packet engine](https://github.com/po4yka/RIPDPI/tree/420d20a2dda2c59f5dc681a6b46678db02c2560b/apple/RipdpiKit). It requires iOS 17 or later. The app and both extensions use the same version in [Version.xcconfig](Version.xcconfig). [RipdpiKit.revision](RipdpiKit.revision) pins the engine source independently.
 
 ## Build and test
 
@@ -178,7 +178,7 @@ Packet counters measure local transfers. Queue drops refer to the current worker
 
 ## Packet and stream tests
 
-After bootstrap, run `bash .build/RIPDPI/scripts/native/ios-test.sh` to test the packaged engine. The simulator tests DNS over UDP with IPv4 and IPv6 resolvers through both IPv4 and IPv6 SOCKS5 servers. It also sends an IP datagram through the Swift wrapper and the Rust packet engine to a local TLS server and UDP echo target. The network repository at `v0.5.13` tests TCP, UDP and a DNS response from a controlled TLS peer with `cargo test --locked -p ripdpi-tunnel-core --test trojan`.
+After bootstrap, run `bash .build/RIPDPI/scripts/native/ios-test.sh` to test the packaged engine. The simulator tests DNS over UDP with IPv4 and IPv6 resolvers through both IPv4 and IPv6 SOCKS5 servers. It also sends an IP datagram through the Swift wrapper and the Rust packet engine to a local TLS server and UDP echo target. The network repository at `v0.5.17` tests TCP, UDP and a DNS response from a controlled TLS peer with `cargo test --locked -p ripdpi-tunnel-core --test trojan`.
 
 ### Isolated stream checks
 
@@ -186,4 +186,4 @@ After bootstrap, set `RIPDPI_IOS_SIMULATOR` to the test iPhone simulator UUID an
 
 ## Upstream materials
 
-RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/0fafd61471d2bc05ca364c1bde0ce83288786764/LICENSING.md).
+RipdpiKit, the packet engine and the launcher artwork come from RIPDPI, copyright 2026 Nikita Pochaev. See the [upstream license text](Licenses/RIPDPI.txt) and [licensing terms](https://github.com/po4yka/RIPDPI/blob/420d20a2dda2c59f5dc681a6b46678db02c2560b/LICENSING.md).
